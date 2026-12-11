@@ -1,0 +1,30 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Nền khu người chơi: tối, có ánh neon nhẹ. */
+.player-bg {
+  background:
+    radial-gradient(1200px 600px at 10% -10%, rgb(34 211 238 / 0.12), transparent 60%),
+    radial-gradient(900px 500px at 110% 10%, rgb(217 70 239 / 0.14), transparent 60%),
+    #0b1020;
+}
+
+.neon-text {
+  background: linear-gradient(90deg, #22d3ee, #a78bfa 50%, #e879f9);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}

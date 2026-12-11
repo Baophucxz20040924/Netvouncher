@@ -1,0 +1,13 @@
+node_modules/
+web/dist/
+data/
+logs/
+config.json
+*.log
+.DS_Store
+deploy/client-chrome.reg
+
+# Dữ liệu thật của quán (tên, số điện thoại khách, doanh thu): không đưa lên GitHub
+server/test/private/
+/*.xlsx
+/*.xls

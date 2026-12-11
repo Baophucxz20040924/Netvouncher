@@ -1,0 +1,19 @@
+import type { FastifyBaseLogger } from 'fastify';
+import type { AppConfig } from './config.ts';
+import type { DB } from './db/connection.ts';
+
+export interface Ctx {
+  db: DB;
+  config: AppConfig;
+  log: FastifyBaseLogger;
+}
+
+/** Ai đang thực hiện thao tác — dùng cho nhật ký voucher và nhật ký thao tác. */
+export interface Actor {
+  type: 'STAFF' | 'PLAYER' | 'SYSTEM';
+  id: number | null;
+  name: string;
+  ip?: string;
+}
+
+export const SYSTEM_ACTOR: Actor = { type: 'SYSTEM', id: null, name: 'Hệ thống' };

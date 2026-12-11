@@ -1,0 +1,171 @@
+/**
+ * Migration theo thứ tự; phần tử thứ i nâng CSDL từ phiên bản i lên i+1 (PRAGMA user_version).
+ * Không sửa migration đã phát hành — luôn thêm migration mới.
+ *
+ * Quy ước: tiền là số nguyên VND; voucher là số nguyên đơn vị 0,01 voucher (cột *_x100).
+ */
+export const MIGRATIONS: string[] = [
+  /* 1 — lược đồ ban đầu */ `
+CREATE TABLE staff_accounts (
+  id                   INTEGER PRIMARY KEY,
+  username             TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  display_name         TEXT NOT NULL,
+  password_hash        TEXT NOT NULL,
+  role                 TEXT NOT NULL CHECK (role IN ('ADMIN','STAFF')),
+  must_change_password INTEGER NOT NULL DEFAULT 0,
+  is_active            INTEGER NOT NULL DEFAULT 1,
+  created_at           TEXT NOT NULL,
+  last_login_at        TEXT
+);
+
+CREATE TABLE import_batches (
+  id                  INTEGER PRIMARY KEY,
+  file_name           TEXT NOT NULL,
+  file_sha256         TEXT NOT NULL,
+  file_path           TEXT,
+  status              TEXT NOT NULL CHECK (status IN ('PREVIEW','COMMITTED','DISCARDED','ROLLED_BACK')),
+  sheet_name          TEXT,
+  date_from           TEXT,
+  date_to             TEXT,
+  rows_total          INTEGER NOT NULL DEFAULT 0,
+  rows_counted        INTEGER NOT NULL DEFAULT 0,
+  rows_skipped        INTEGER NOT NULL DEFAULT 0,
+  total_vnd           INTEGER NOT NULL DEFAULT 0,
+  total_vouchers_x100 INTEGER NOT NULL DEFAULT 0,
+  players_credited    INTEGER NOT NULL DEFAULT 0,
+  players_created     INTEGER NOT NULL DEFAULT 0,
+  vnd_per_voucher     INTEGER,
+  uploaded_by         INTEGER REFERENCES staff_accounts(id),
+  uploaded_at         TEXT NOT NULL,
+  committed_by        INTEGER REFERENCES staff_accounts(id),
+  committed_at        TEXT,
+  rolled_back_by      INTEGER REFERENCES staff_accounts(id),
+  rolled_back_at      TEXT,
+  rollback_reason     TEXT
+);
+CREATE UNIQUE INDEX ux_batches_sha_committed ON import_batches(file_sha256) WHERE status = 'COMMITTED';
+
+CREATE TABLE players (
+  id                     INTEGER PRIMARY KEY,
+  username               TEXT NOT NULL UNIQUE,
+  display_name           TEXT NOT NULL,
+  password_hash          TEXT,              -- NULL = đang dùng mật khẩu mặc định trong Cài đặt
+  must_change_password   INTEGER NOT NULL DEFAULT 1,
+  status                 TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','LOCKED')),
+  balance_x100           INTEGER NOT NULL DEFAULT 0,
+  lifetime_topup_vnd     INTEGER NOT NULL DEFAULT 0,
+  lifetime_vouchers_x100 INTEGER NOT NULL DEFAULT 0,
+  created_via            TEXT NOT NULL CHECK (created_via IN ('IMPORT','MANUAL')),
+  created_batch_id       INTEGER REFERENCES import_batches(id),
+  created_at             TEXT NOT NULL,
+  last_login_at          TEXT,
+  password_changed_at    TEXT
+);
+
+CREATE TABLE import_rows (
+  id           INTEGER PRIMARY KEY,
+  batch_id     INTEGER NOT NULL REFERENCES import_batches(id),
+  row_number   INTEGER NOT NULL,
+  username_raw TEXT,
+  username     TEXT,
+  txn_date     TEXT,
+  txn_time     TEXT,
+  source       TEXT,
+  amount_vnd   INTEGER,
+  method       TEXT,
+  staff_name   TEXT,
+  parse_error  TEXT,             -- lỗi đọc dữ liệu (cố định), NULL nếu dòng đọc được
+  fingerprint  TEXT,
+  result       TEXT NOT NULL,    -- COUNTED | SKIPPED_SOURCE | SKIPPED_BONUS | SKIPPED_WALKIN | SKIPPED_INVALID | SKIPPED_DUPLICATE
+  skip_reason  TEXT,
+  player_id    INTEGER REFERENCES players(id),
+  is_active    INTEGER NOT NULL DEFAULT 0  -- 1 khi lô đã cộng và chưa hoàn tác
+);
+CREATE INDEX ix_rows_batch ON import_rows(batch_id, row_number);
+CREATE UNIQUE INDEX ux_rows_fingerprint_active ON import_rows(fingerprint) WHERE result = 'COUNTED' AND is_active = 1;
+
+CREATE TABLE shop_items (
+  id          INTEGER PRIMARY KEY,
+  name        TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  image_path  TEXT,
+  category    TEXT NOT NULL DEFAULT '',
+  price_x100  INTEGER NOT NULL CHECK (price_x100 >= 10),
+  stock       INTEGER CHECK (stock IS NULL OR stock >= 0),   -- NULL = không giới hạn
+  is_active   INTEGER NOT NULL DEFAULT 1,
+  sort_order  INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+
+CREATE TABLE redemptions (
+  id              INTEGER PRIMARY KEY,
+  code            TEXT UNIQUE,
+  player_id       INTEGER NOT NULL REFERENCES players(id),
+  item_id         INTEGER NOT NULL REFERENCES shop_items(id),
+  item_name       TEXT NOT NULL,
+  unit_price_x100 INTEGER NOT NULL,
+  quantity        INTEGER NOT NULL CHECK (quantity > 0),
+  total_x100      INTEGER NOT NULL,
+  status          TEXT NOT NULL CHECK (status IN ('PENDING','FULFILLED','CANCELLED','REJECTED')),
+  reason          TEXT,
+  created_at      TEXT NOT NULL,
+  handled_by      INTEGER REFERENCES staff_accounts(id),
+  handled_at      TEXT
+);
+CREATE INDEX ix_redemptions_status ON redemptions(status, id);
+CREATE INDEX ix_redemptions_player ON redemptions(player_id, id);
+
+CREATE TABLE voucher_ledger (
+  id                 INTEGER PRIMARY KEY,
+  player_id          INTEGER NOT NULL REFERENCES players(id),
+  type               TEXT NOT NULL CHECK (type IN ('IMPORT_EARN','IMPORT_ROLLBACK','REDEEM','REDEEM_REFUND','ADJUST')),
+  delta_x100         INTEGER NOT NULL,
+  balance_after_x100 INTEGER NOT NULL,
+  amount_vnd         INTEGER,
+  topup_count        INTEGER,
+  business_date      TEXT,
+  batch_id           INTEGER REFERENCES import_batches(id),
+  redemption_id      INTEGER REFERENCES redemptions(id),
+  note               TEXT,
+  actor_type         TEXT NOT NULL,
+  actor_id           INTEGER,
+  created_at         TEXT NOT NULL
+);
+CREATE INDEX ix_ledger_player ON voucher_ledger(player_id, id);
+CREATE INDEX ix_ledger_date ON voucher_ledger(business_date);
+CREATE INDEX ix_ledger_batch ON voucher_ledger(batch_id);
+
+CREATE TABLE sessions (
+  id           TEXT PRIMARY KEY,   -- SHA-256 của token trong cookie
+  account_type TEXT NOT NULL CHECK (account_type IN ('PLAYER','STAFF')),
+  account_id   INTEGER NOT NULL,
+  created_at   TEXT NOT NULL,
+  last_seen_ms INTEGER NOT NULL,
+  expires_ms   INTEGER NOT NULL,
+  ip           TEXT,
+  user_agent   TEXT
+);
+CREATE INDEX ix_sessions_account ON sessions(account_type, account_id);
+
+CREATE TABLE audit_logs (
+  id          INTEGER PRIMARY KEY,
+  actor_type  TEXT NOT NULL,
+  actor_id    INTEGER,
+  actor_name  TEXT,
+  action      TEXT NOT NULL,
+  target_type TEXT,
+  target_id   INTEGER,
+  details     TEXT,
+  ip          TEXT,
+  created_at  TEXT NOT NULL
+);
+
+CREATE TABLE settings (
+  key        TEXT PRIMARY KEY,
+  value      TEXT NOT NULL,
+  updated_by INTEGER,
+  updated_at TEXT NOT NULL
+);
+`,
+];

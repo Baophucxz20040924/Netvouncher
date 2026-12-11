@@ -1,0 +1,23 @@
+{
+  "name": "net-voucher",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Hệ thống tích voucher và đổi quà cho quán net (chạy trong LAN)",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "dev:server": "npm run dev -w server",
+    "dev:web": "npm run dev -w web",
+    "build": "npm run build -w web",
+    "start": "npm run start -w server",
+    "test": "npm test -w server",
+    "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
+    "import:dry": "npm run import:dry -w server --"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
