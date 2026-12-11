@@ -105,7 +105,7 @@ Bật lên (trên máy tính tiền, lúc quán vắng, cần tắt FNet khoản
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File deploy\fnet-create-readonly-user.ps1   # tạo tài khoản MySQL chỉ đọc, ghi vào config.json
-npm run fnet:check -- 192.168.100.150                                         # kiểm tra kết nối (chỉ đọc), IP là một máy trạm đang có khách
+node server\src\cli.ts fnet-check 192.168.100.150                            # kiểm tra kết nối (chỉ đọc), IP là một máy trạm đang có khách
 powershell -ExecutionPolicy Bypass -File deploy\update-windows.ps1              # hoặc khởi động lại tác vụ NetVoucher để server đọc config mới
 ```
 

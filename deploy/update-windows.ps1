@@ -9,10 +9,16 @@
   (web\dist) phải build lại. Dữ liệu (data\), config.json và log không bị đụng tới. CSDL tự nâng cấp khi
   server khởi động. Bản sao lưu trước khi cập nhật nằm trong data\backups\.
 
+  -Force: vẫn cài thư viện, build và khởi động lại dù không có bản mới (ví dụ đã lỡ "git pull" tay trước đó,
+  nên server vẫn chạy mã cũ).
+
 .EXAMPLE
   cd C:\NetVoucher
   powershell -ExecutionPolicy Bypass -File deploy\update-windows.ps1
+  powershell -ExecutionPolicy Bypass -File deploy\update-windows.ps1 -Force
 #>
+param([switch]$Force)
+
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 $TaskName = 'NetVoucher'
@@ -54,12 +60,18 @@ if ($dirty) {
 }
 $local = (git rev-parse HEAD).Trim()
 $remote = (git rev-parse '@{u}').Trim()
-if ($local -eq $remote) {
+$hasNew = $local -ne $remote
+if (-not $hasNew -and -not $Force) {
   Write-Host 'Đang là bản mới nhất, không cần cập nhật.' -ForegroundColor Green
+  Write-Host 'Nếu đã lỡ "git pull" tay mà server chưa chạy mã mới, chạy lại kèm -Force.'
   exit 0
 }
-Write-Host 'Các thay đổi sẽ được cập nhật:'
-git --no-pager log --oneline "$local..$remote"
+if ($hasNew) {
+  Write-Host 'Các thay đổi sẽ được cập nhật:'
+  git --no-pager log --oneline "$local..$remote"
+} else {
+  Write-Host 'Không có bản mới; -Force: vẫn cài thư viện, build và khởi động lại server.'
+}
 
 Write-Step '2/5 Dừng server và sao lưu CSDL'
 Stop-NetVoucher
@@ -76,7 +88,7 @@ if (Test-Path $db) {
 
 try {
   Write-Step '3/5 Tải bản mới (git pull)'
-  Invoke-Checked 'Tải bản mới' { git pull --ff-only --quiet }
+  if ($hasNew) { Invoke-Checked 'Tải bản mới' { git pull --ff-only --quiet } } else { Write-Host 'Bỏ qua (không có bản mới).' }
 
   Write-Step '4/5 Cài thư viện và build giao diện'
   Invoke-Checked 'Cài thư viện' { npm ci --no-audit --no-fund }
