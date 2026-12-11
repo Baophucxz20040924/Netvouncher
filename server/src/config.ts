@@ -17,6 +17,18 @@ export interface AppConfig {
   dbFile: string;
   backups: boolean;
   logger: boolean;
+  /** Kết nối CHỈ ĐỌC tới MySQL của FNet (tạo bằng deploy/fnet-create-readonly-user.ps1). Không có = không đọc FNet. */
+  fnet?: FnetConfig;
+}
+
+export interface FnetConfig {
+  host: string;
+  port: number;
+  user: string;
+  password: string;
+  database: string;
+  /** Bao lâu đọc giao dịch mới một lần (giây). Mặc định 30. */
+  pollSeconds: number;
 }
 
 interface FileConfig {
@@ -24,6 +36,7 @@ interface FileConfig {
   host?: string;
   dataDir?: string;
   webDist?: string;
+  fnet?: Partial<FnetConfig> & { enabled?: boolean };
 }
 
 /**
@@ -48,6 +61,19 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     dbFile: path.join(dataDir, 'netvoucher.db'),
     backups: true,
     logger: true,
+    fnet: fnetConfig(file.fnet),
     ...overrides,
+  };
+}
+
+function fnetConfig(f: FileConfig['fnet']): FnetConfig | undefined {
+  if (!f || f.enabled === false || !f.user || !f.password) return undefined;
+  return {
+    host: f.host ?? '127.0.0.1',
+    port: Number(f.port ?? 3306),
+    user: f.user,
+    password: f.password,
+    database: f.database ?? 'fnet',
+    pollSeconds: Math.max(5, Number(f.pollSeconds ?? 30)),
   };
 }

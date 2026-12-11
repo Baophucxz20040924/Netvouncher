@@ -1,9 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Ctx } from '../context.ts';
-import { all, one, run } from '../db/connection.ts';
+import { all, one, run, tx } from '../db/connection.ts';
+import { userAtIp } from '../fnet/machine.ts';
+import { ensureFnetPlayer } from '../fnet/sync.ts';
 import { x100ToVnd } from '../import/voucher-calc.ts';
-import { badRequest, forbidden, unauthorized } from '../lib/errors.ts';
+import { AppError, badRequest, forbidden, notFound, unauthorized } from '../lib/errors.ts';
 import { hashPassword, safeEqual, verifyPassword } from '../lib/password.ts';
 import { normUsername } from '../lib/text.ts';
 import { nowVN } from '../lib/time.ts';
@@ -46,17 +48,38 @@ export function registerPlayerRoutes(app: FastifyInstance, ctx: Ctx): void {
   const auth = requirePlayer(ctx);
   const authAllowMustChange = requirePlayer(ctx, { allowMustChange: true });
 
-  const meView = (p: PlayerRecord) => ({
+  const meView = (p: PlayerRecord, viaMachine = false) => ({
     id: p.id,
     username: p.username,
     displayName: p.display_name,
     balanceX100: p.balance_x100,
-    mustChangePassword: mustChangePlayerPassword(p, getSettings(db).forcePasswordChange),
+    nameConfirmed: p.name_confirmed === 1,
+    viaMachine,
+    mustChangePassword: !viaMachine && mustChangePlayerPassword(p, getSettings(db).forcePasswordChange),
   });
 
   app.get('/api/public/info', async () => {
     const s = getSettings(db);
-    return { cafeName: s.cafeName, shopOpen: s.shopOpen };
+    return { cafeName: s.cafeName, shopOpen: s.shopOpen, machineLogin: !!ctx.fnet };
+  });
+
+  /** Tự đăng nhập: nhận ra hội viên đang chơi trên máy trạm này qua phiên chơi của FNet. */
+  app.post('/api/auth/machine', async (req, reply) => {
+    if (!ctx.fnet) throw notFound('Chưa bật đọc trực tiếp FNet nên không tự đăng nhập được.', 'MACHINE_LOGIN_OFF');
+    let fnetUserId: number | null;
+    try {
+      fnetUserId = await userAtIp(ctx.fnet, req.ip);
+    } catch (err) {
+      req.log.warn({ err }, 'Không hỏi được FNet ai đang ngồi máy');
+      throw new AppError(503, 'FNET_UNAVAILABLE', 'Chưa kết nối được FNet, vui lòng đăng nhập bằng tên và mật khẩu.');
+    }
+    if (fnetUserId === null) throw unauthorized('Máy này chưa đăng nhập tài khoản hội viên FNet.', 'NO_FNET_SESSION');
+    const playerId = tx(db, () => ensureFnetPlayer(db, fnetUserId));
+    const p = one<PlayerRecord>(db, 'SELECT * FROM players WHERE id = :id', { id: playerId })!;
+    if (p.status === 'LOCKED') throw forbidden('Tài khoản đang bị khóa, vui lòng liên hệ quầy.', 'ACCOUNT_LOCKED');
+    createSession(db, 'PLAYER', p.id, req, reply, { fnetUserId });
+    run(db, 'UPDATE players SET last_login_at = :at WHERE id = :id', { at: nowVN(), id: p.id });
+    return meView(p, true);
   });
 
   app.post('/api/auth/login', async (req, reply) => {
@@ -65,7 +88,8 @@ export function registerPlayerRoutes(app: FastifyInstance, ctx: Ctx): void {
     limiter.check('PLAYER', username, req.ip);
     const p = one<PlayerRecord>(db, 'SELECT * FROM players WHERE username = :u', { u: username });
     const settings = getSettings(db);
-    if (!p || !(await checkPlayerPassword(p, body.password, settings.defaultPassword))) {
+    // Tài khoản chưa xác nhận tên (#UserId) chỉ vào được bằng cách tự nhận diện máy, không bằng mật khẩu.
+    if (!p || p.name_confirmed !== 1 || !(await checkPlayerPassword(p, body.password, settings.defaultPassword))) {
       limiter.fail('PLAYER', username, req.ip);
       throw unauthorized('Sai tên đăng nhập hoặc mật khẩu.', 'INVALID_CREDENTIALS');
     }
@@ -81,7 +105,7 @@ export function registerPlayerRoutes(app: FastifyInstance, ctx: Ctx): void {
     return { ok: true };
   });
 
-  app.get('/api/me', { preHandler: authAllowMustChange }, async (req) => meView(req.player!));
+  app.get('/api/me', { preHandler: authAllowMustChange }, async (req) => meView(req.player!, req.playerViaMachine));
 
   app.post('/api/me/password', { preHandler: authAllowMustChange }, async (req) => {
     const p = req.player!;
@@ -129,6 +153,8 @@ export function registerPlayerRoutes(app: FastifyInstance, ctx: Ctx): void {
       username: p.username,
       displayName: p.display_name,
       balanceX100: p.balance_x100,
+      nameConfirmed: p.name_confirmed === 1,
+      liveCredit: !!ctx.fnet,
       lifetimeTopupVnd: p.lifetime_topup_vnd,
       lifetimeVouchersX100: p.lifetime_vouchers_x100,
       vndPerVoucher: s.vndPerVoucher,

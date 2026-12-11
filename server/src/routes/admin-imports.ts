@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Ctx } from '../context.ts';
-import { badRequest } from '../lib/errors.ts';
+import { badRequest, conflict } from '../lib/errors.ts';
 import {
   commitBatch,
   createPreview,
@@ -20,6 +20,12 @@ export function registerAdminImportRoutes(app: FastifyInstance, ctx: Ctx): void 
   const adminOnly = requireStaff(ctx, ['ADMIN']);
 
   app.post('/api/admin/imports', { preHandler: adminOnly }, async (req) => {
+    if (ctx.fnet) {
+      throw conflict(
+        'Voucher đang được cộng tự động từ FNet nên không import để cộng voucher nữa (tránh cộng hai lần). File Excel giờ chỉ dùng để nhận tên hội viên.',
+        'FNET_MODE',
+      );
+    }
     const file = await req.file({ limits: { fileSize: MAX_FILE_BYTES, files: 1 } });
     if (!file) throw badRequest('Chưa chọn file.');
     if (!/\.(xlsx|xls)$/i.test(file.filename)) throw badRequest('Chỉ nhận file Excel .xlsx hoặc .xls.', 'BAD_FILE_TYPE');
@@ -34,7 +40,10 @@ export function registerAdminImportRoutes(app: FastifyInstance, ctx: Ctx): void 
 
   app.get('/api/admin/imports/:id', { preHandler: adminOnly }, async (req) => getImportSummary(db, idParam(req)));
 
-  app.post('/api/admin/imports/:id/commit', { preHandler: adminOnly }, async (req) => commitBatch(ctx, idParam(req), staffActor(req)));
+  app.post('/api/admin/imports/:id/commit', { preHandler: adminOnly }, async (req) => {
+    if (ctx.fnet) throw conflict('Voucher đang được cộng tự động từ FNet nên không xác nhận lô import cũ được.', 'FNET_MODE');
+    return commitBatch(ctx, idParam(req), staffActor(req));
+  });
 
   app.post('/api/admin/imports/:id/discard', { preHandler: adminOnly }, async (req) => {
     discardBatch(db, idParam(req), staffActor(req));

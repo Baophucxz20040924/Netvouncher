@@ -18,6 +18,11 @@ export interface Settings {
   cafeName: string;
   announcement: string;
   categories: string[];
+  /**
+   * Thứ trong tuần KHÔNG cộng voucher (0 = Chủ nhật, 1 = thứ Hai … 6 = thứ Bảy): ngày quán đã tặng tiền nạp x2.
+   * Tiền nạp ngày đó vẫn được ghi nhận, chỉ không quy ra voucher. Áp dụng khi đọc trực tiếp FNet.
+   */
+  noVoucherWeekdays: number[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -32,6 +37,7 @@ export const DEFAULT_SETTINGS: Settings = {
   cafeName: 'Net Voucher',
   announcement: '',
   categories: ['Đồ uống', 'Đồ ăn', 'Giờ chơi', 'Quà tặng'],
+  noVoucherWeekdays: [1],
 };
 
 const stringList = z.array(z.string().trim().min(1).max(100)).max(50);
@@ -55,6 +61,7 @@ export const settingsPatchSchema = z
     defaultPassword: z.string().min(1).max(64),
     forcePasswordChange: z.boolean(),
     maxPendingRedemptions: z.number().int().min(1).max(50),
+    noVoucherWeekdays: z.array(z.number().int().min(0).max(6)).max(7),
     shopOpen: z.boolean(),
     cafeName: z.string().trim().min(1).max(100),
     announcement: z.string().max(1000),

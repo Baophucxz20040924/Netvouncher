@@ -5,6 +5,14 @@ import { fmtVnd } from '../lib/format.ts';
 import { useAction, useApi } from '../lib/hooks.ts';
 import type { Settings } from '../lib/types.ts';
 
+const WEEKDAYS = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+const weekdays = (s: string) =>
+  s
+    .split(',')
+    .filter((x) => x.trim() !== '')
+    .map(Number)
+    .filter((n) => Number.isInteger(n) && n >= 0 && n <= 6);
+
 const lines = (s: string) =>
   s
     .split('\n')
@@ -31,6 +39,7 @@ export function AdminSettings() {
       maxPendingRedemptions: String(data.maxPendingRedemptions),
       shopOpen: data.shopOpen,
       categories: data.categories.join('\n'),
+      noVoucherWeekdays: (data.noVoucherWeekdays ?? []).join(','),
     });
   }, [data]);
 
@@ -56,6 +65,7 @@ export function AdminSettings() {
       maxPendingRedemptions: Number(str('maxPendingRedemptions')),
       shopOpen: !!form.shopOpen,
       categories: lines(str('categories')),
+      noVoucherWeekdays: weekdays(str('noVoucherWeekdays')),
     };
     // Chỉ gửi các mục đã thay đổi để nhật ký thao tác gọn và rõ.
     const changed = Object.fromEntries(
@@ -102,6 +112,28 @@ export function AdminSettings() {
             hint={`Hiện tại: ${fmtVnd(data.vndPerVoucher)} = 1 voucher, tính lẻ tới 0,01. Thay đổi chỉ áp dụng cho các lần import sau.`}
           >
             <Input value={str('vndPerVoucher')} onChange={(e) => set('vndPerVoucher', e.target.value)} inputMode="numeric" />
+          </Field>
+          <Field
+            label="Ngày KHÔNG cộng voucher"
+            hint="Ngày quán đã tặng tiền nạp (ví dụ thứ Hai nạp x2): tiền khách thực nạp vẫn được ghi nhận nhưng không quy ra voucher. Áp dụng khi đọc trực tiếp FNet."
+          >
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+              {WEEKDAYS.map((label, d) => {
+                const chosen = weekdays(str('noVoucherWeekdays'));
+                return (
+                  <label key={d} className="flex items-center gap-1.5">
+                    <input
+                      type="checkbox"
+                      checked={chosen.includes(d)}
+                      onChange={(e) =>
+                        set('noVoucherWeekdays', (e.target.checked ? [...chosen, d] : chosen.filter((x) => x !== d)).sort().join(','))
+                      }
+                    />
+                    {label}
+                  </label>
+                );
+              })}
+            </div>
           </Field>
           <Field label="Nguồn thu được tính voucher (mỗi dòng một nguồn)" hint="Mặc định chỉ “Tiền nạp hội viên”. Các nguồn thu khác đều bị bỏ qua.">
             <Textarea rows={2} value={str('eligibleSources')} onChange={(e) => set('eligibleSources', e.target.value)} />

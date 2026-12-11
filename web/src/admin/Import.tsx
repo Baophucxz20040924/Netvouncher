@@ -21,6 +21,7 @@ import { api } from '../lib/api.ts';
 import { BATCH_LABEL, fmtDate, fmtDateTime, fmtNumber, fmtSignedVoucher, fmtVnd, fmtVoucher } from '../lib/format.ts';
 import { useAction, useApi } from '../lib/hooks.ts';
 import type { BatchView, ImportSummary, Paged } from '../lib/types.ts';
+import { FnetPanel, useFnetStatus } from './Fnet.tsx';
 
 const STATUS_COLOR: Record<string, 'amber' | 'green' | 'gray' | 'red'> = {
   PREVIEW: 'amber',
@@ -32,6 +33,13 @@ const STATUS_COLOR: Record<string, 'amber' | 'green' | 'gray' | 'red'> = {
 /* ---------------- Bước 1: tải file ---------------- */
 
 export function AdminImport() {
+  const fnet = useFnetStatus();
+  if (fnet.loading && !fnet.data) return <Loading />;
+  if (fnet.data?.enabled) return <FnetPanel status={fnet.data} reload={fnet.reload} />;
+  return <ExcelImport />;
+}
+
+function ExcelImport() {
   const [summary, setSummary] = useState<ImportSummary | null>(null);
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);

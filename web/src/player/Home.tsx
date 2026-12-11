@@ -60,7 +60,10 @@ export function PlayerHome() {
           <h2 className="mb-3 font-semibold">Cách tích voucher</h2>
           <ul className="space-y-2 text-sm text-slate-300">
             <li>💰 Mỗi {fmtVnd(s.vndPerVoucher)} nạp vào tài khoản FNet = 1 voucher (nạp lẻ vẫn được tính lẻ).</li>
-            <li>🕙 Voucher được cộng vào cuối mỗi ngày.</li>
+            <li>
+              🕙{' '}
+              {s.liveCredit ? 'Voucher được cộng ngay sau khi bạn nạp tiền (trong khoảng 1 phút).' : 'Voucher được cộng vào cuối mỗi ngày.'}
+            </li>
             <li>🎁 Đổi quà trên web, đưa mã đơn cho nhân viên quầy để nhận.</li>
           </ul>
           {s.pendingRedemptions > 0 && (

@@ -5,12 +5,13 @@ import { fileURLToPath } from 'node:url';
 import * as XLSX from 'xlsx';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
+import type { FnetPayment, FnetSource } from '../src/fnet/source.ts';
 
 export const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 export const FILE_0912 = path.join(FIXTURES, 'fnet-2026-12-09.xlsx');
 export const FILE_1012 = path.join(FIXTURES, 'fnet-2026-12-10.xlsx');
 
-export async function buildTestApp() {
+export async function buildTestApp(opts: { fnet?: FnetSource } = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'netvoucher-test-'));
   const config = loadConfig({
     dataDir,
@@ -18,8 +19,50 @@ export async function buildTestApp() {
     backups: false,
     logger: false,
     webDist: path.join(dataDir, 'no-web'),
+    fnet: undefined,
   });
-  return buildApp(config);
+  return buildApp(config, { fnet: opts.fnet });
+}
+
+/** FNet giả trong bộ nhớ: paymenttb (chỉ tiền nạp hội viên) và phiên chơi theo IP máy trạm. */
+export class FakeFnet implements FnetSource {
+  payments: FnetPayment[] = [];
+  sessions = new Map<string, number>();
+  private nextId = 1000;
+  failing = false;
+
+  pay(fnetUserId: number, date: string, time: string, amountVnd: number, machineName: string | null = null): FnetPayment {
+    const p = { voucherId: this.nextId++, fnetUserId, date, time, amountVnd, machineName };
+    this.payments.push(p);
+    return p;
+  }
+
+  /** Giao dịch loại khác (tiền giờ vãng lai, tặng tiền): chỉ làm tăng VoucherId. */
+  otherPayment(): void {
+    this.nextId++;
+  }
+
+  private check() {
+    if (this.failing) throw new Error('ECONNREFUSED giả lập');
+  }
+
+  async maxVoucherId() {
+    this.check();
+    return this.nextId - 1;
+  }
+  async topupsAfter(afterId: number, limit: number) {
+    this.check();
+    return this.payments.filter((p) => p.voucherId > afterId).slice(0, limit);
+  }
+  async topupsBetween(from: string, to: string) {
+    this.check();
+    return this.payments.filter((p) => p.date >= from && p.date <= to);
+  }
+  async userAtIp(ip: string) {
+    this.check();
+    return this.sessions.get(ip) ?? null;
+  }
+  async close() {}
 }
 
 export async function multipart(buf: Buffer, filename: string) {

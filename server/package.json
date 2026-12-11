@@ -8,13 +8,17 @@
     "start": "node src/index.ts",
     "test": "node --test --test-concurrency=1 \"test/**/*.test.ts\"",
     "typecheck": "tsc -p tsconfig.json",
-    "import:dry": "node src/cli.ts import-dry"
+    "import:dry": "node src/cli.ts import-dry",
+    "fnet:seed-names": "node src/cli.ts fnet-seed-names",
+    "reset-data": "node src/cli.ts reset-data",
+    "fnet:check": "node src/cli.ts fnet-check"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",
     "@fastify/multipart": "^10.1.9",
     "@fastify/static": "^11.0.0",
     "fastify": "^5.12.8",
+    "mysql2": "^3.26.6",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^4.6.7"
   },

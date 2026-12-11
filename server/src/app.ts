@@ -7,8 +7,10 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { APP_VERSION, type AppConfig } from './config.ts';
 import type { Ctx } from './context.ts';
 import { openDb, schemaVersion, type DB } from './db/connection.ts';
+import { createMysqlSource, type FnetSource } from './fnet/source.ts';
 import { AppError, forbidden } from './lib/errors.ts';
 import { nowVN } from './lib/time.ts';
+import { registerAdminFnetRoutes } from './routes/admin-fnet.ts';
 import { registerAdminImportRoutes } from './routes/admin-imports.ts';
 import { registerAdminOpsRoutes } from './routes/admin-ops.ts';
 import { registerAdminPlayerRoutes } from './routes/admin-players.ts';
@@ -21,7 +23,7 @@ export interface BuiltApp {
   ctx: Ctx;
 }
 
-export async function buildApp(config: AppConfig, opts: { db?: DB } = {}): Promise<BuiltApp> {
+export async function buildApp(config: AppConfig, opts: { db?: DB; fnet?: FnetSource } = {}): Promise<BuiltApp> {
   fs.mkdirSync(config.dataDir, { recursive: true });
   const db = opts.db ?? openDb(config.dbFile);
 
@@ -30,7 +32,8 @@ export async function buildApp(config: AppConfig, opts: { db?: DB } = {}): Promi
     bodyLimit: 1024 * 1024,
     trustProxy: false,
   });
-  const ctx: Ctx = { db, config, log: app.log };
+  const fnet = opts.fnet ?? (config.fnet ? createMysqlSource(config.fnet) : undefined);
+  const ctx: Ctx = { db, config, log: app.log, fnet };
 
   await app.register(cookie);
   await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 10 } });
@@ -87,6 +90,7 @@ export async function buildApp(config: AppConfig, opts: { db?: DB } = {}): Promi
   registerPlayerRoutes(app, ctx);
   registerAdminSystemRoutes(app, ctx);
   registerAdminImportRoutes(app, ctx);
+  registerAdminFnetRoutes(app, ctx);
   registerAdminPlayerRoutes(app, ctx);
   registerAdminShopRoutes(app, ctx);
   registerAdminOpsRoutes(app, ctx);
@@ -110,6 +114,7 @@ export async function buildApp(config: AppConfig, opts: { db?: DB } = {}): Promi
 
   app.addHook('onClose', async () => {
     if (!opts.db) db.close();
+    if (fnet && !opts.fnet) await fnet.close();
   });
 
   return { app, ctx };

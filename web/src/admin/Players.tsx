@@ -71,6 +71,13 @@ export function AdminPlayers() {
                     <Link to={`/admin/nguoi-choi/${p.id}`} className="font-medium text-indigo-700 hover:underline">
                       {p.displayName}
                     </Link>
+                    {!p.nameConfirmed && (
+                      <>
+                        {' '}
+                        <Badge color="amber">Chưa xác nhận tên</Badge>
+                      </>
+                    )}
+                    {p.fnetUserIds && <div className="text-xs text-slate-400">FNet UserId {p.fnetUserIds}</div>}
                   </td>
                   <td className={`${tdNum} font-semibold ${p.balanceX100 < 0 ? 'text-rose-600' : ''}`}>{fmtVoucher(p.balanceX100)}</td>
                   <td className={tdNum}>{fmtVnd(p.lifetimeTopupVnd)}</td>
@@ -186,7 +193,9 @@ export function AdminPlayerDetail() {
           </>
         }
       >
-        {p.displayName} {p.status === 'LOCKED' && <Badge color="red">Bị khóa</Badge>}
+        {p.displayName} {p.status === 'LOCKED' && <Badge color="red">Bị khóa</Badge>}{' '}
+        {!p.nameConfirmed && <Badge color="amber">Chưa xác nhận tên</Badge>}
+        {p.fnetUserIds && <span className="ml-2 text-sm font-normal text-slate-400">FNet UserId {p.fnetUserIds}</span>}
       </PageTitle>
 
       {message && <Notice tone="good">{message}</Notice>}

@@ -15,7 +15,10 @@
     "start": "npm run start -w server",
     "test": "npm test -w server",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
-    "import:dry": "npm run import:dry -w server --"
+    "import:dry": "npm run import:dry -w server --",
+    "fnet:seed-names": "npm run fnet:seed-names -w server --",
+    "reset-data": "npm run reset-data -w server --",
+    "fnet:check": "npm run fnet:check -w server --"
   },
   "engines": {
     "node": ">=24"

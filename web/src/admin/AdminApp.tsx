@@ -153,7 +153,7 @@ function AdminLayout() {
                 Tổng quan
               </NavLink>
               <NavLink to="/admin/import" className={linkClass}>
-                Import cuối ngày
+                FNet / Import
               </NavLink>
               <NavLink to="/admin/imports" className={linkClass}>
                 Lịch sử import

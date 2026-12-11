@@ -24,11 +24,12 @@ export function dailyReport(db: DB, from: string, to: string): DailyRow[] {
     db,
     `SELECT l.business_date AS date, SUM(l.amount_vnd) AS topupVnd, SUM(l.delta_x100) AS vouchersX100,
             COUNT(DISTINCT l.player_id) AS playersCredited,
-            COUNT(DISTINCT CASE WHEN p.created_batch_id = l.batch_id THEN l.player_id END) AS newPlayers
+            COUNT(DISTINCT CASE WHEN p.created_batch_id = l.batch_id
+                                  OR (l.batch_id IS NULL AND substr(p.created_at, 1, 10) = l.business_date) THEN l.player_id END) AS newPlayers
      FROM voucher_ledger l
-     JOIN import_batches b ON b.id = l.batch_id
+     LEFT JOIN import_batches b ON b.id = l.batch_id
      JOIN players p ON p.id = l.player_id
-     WHERE l.type = 'IMPORT_EARN' AND b.status = 'COMMITTED' AND l.business_date BETWEEN :from AND :to
+     WHERE l.type = 'IMPORT_EARN' AND (l.batch_id IS NULL OR b.status = 'COMMITTED') AND l.business_date BETWEEN :from AND :to
      GROUP BY l.business_date`,
     { from, to },
   );
@@ -150,9 +151,11 @@ export function registerAdminOpsRoutes(app: FastifyInstance, ctx: Ctx): void {
       players: all(
         db,
         `SELECT p.id AS playerId, p.username, SUM(l.amount_vnd) AS amountVnd, SUM(l.topup_count) AS topupCount,
-                SUM(l.delta_x100) AS deltaX100, MAX(p.created_batch_id = l.batch_id) AS isNew, MIN(l.batch_id) AS batchId
-         FROM voucher_ledger l JOIN import_batches b ON b.id = l.batch_id JOIN players p ON p.id = l.player_id
-         WHERE l.type = 'IMPORT_EARN' AND b.status = 'COMMITTED' AND l.business_date = :date
+                SUM(l.delta_x100) AS deltaX100,
+                MAX(p.created_batch_id = l.batch_id OR (l.batch_id IS NULL AND substr(p.created_at, 1, 10) = l.business_date)) AS isNew,
+                MIN(l.batch_id) AS batchId
+         FROM voucher_ledger l LEFT JOIN import_batches b ON b.id = l.batch_id JOIN players p ON p.id = l.player_id
+         WHERE l.type = 'IMPORT_EARN' AND (l.batch_id IS NULL OR b.status = 'COMMITTED') AND l.business_date = :date
          GROUP BY p.id ORDER BY SUM(l.amount_vnd) DESC, p.username`,
         { date },
       ),

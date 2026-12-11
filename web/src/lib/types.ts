@@ -3,6 +3,10 @@ export interface PlayerMe {
   username: string;
   displayName: string;
   balanceX100: number;
+  /** false = hội viên FNet chưa biết tên đăng nhập (tên tạm #UserId). */
+  nameConfirmed: boolean;
+  /** Đăng nhập tự động theo máy trạm (không dùng mật khẩu). */
+  viaMachine: boolean;
   mustChangePassword: boolean;
 }
 
@@ -75,6 +79,9 @@ export interface PlayerSummary {
   username: string;
   displayName: string;
   balanceX100: number;
+  nameConfirmed: boolean;
+  /** Voucher cộng ngay khi nạp (đọc trực tiếp FNet). */
+  liveCredit: boolean;
   lifetimeTopupVnd: number;
   lifetimeVouchersX100: number;
   vndPerVoucher: number;
@@ -167,6 +174,10 @@ export interface AdminPlayer {
   lastLoginAt: string | null;
   usesDefaultPassword: number;
   mustChangePassword: number;
+  /** 0 = chưa xác nhận tên (tên tạm #UserId FNet). */
+  nameConfirmed: number;
+  /** Các UserId trên FNet gắn với tài khoản này, ví dụ "1624" hoặc "120, 845". */
+  fnetUserIds: string | null;
 }
 
 export interface Settings {
@@ -181,4 +192,46 @@ export interface Settings {
   cafeName: string;
   announcement: string;
   categories: string[];
+  /** Thứ không cộng voucher: 0 = Chủ nhật, 1 = thứ Hai … 6 = thứ Bảy. */
+  noVoucherWeekdays: number[];
+}
+
+export interface FnetUnconfirmed {
+  id: number;
+  username: string;
+  balanceX100: number;
+  createdAt: string;
+  fnetUserIds: number[];
+  /** Những ngày có nạp tiền: xuất file Thống kê doanh thu của các ngày này để hệ thống nhận tên. */
+  topupDates: string[];
+  lastMachine: string | null;
+}
+
+export interface FnetStatus {
+  enabled: boolean;
+  cursor?: string | null;
+  lastOkAt?: string | null;
+  lastError?: string | null;
+  lastErrorAt?: string | null;
+  todayTopups?: number;
+  todayVnd?: number;
+  unconfirmed?: FnetUnconfirmed[];
+}
+
+export interface FnetNamesResult {
+  fileName: string;
+  dateFrom: string;
+  dateTo: string;
+  rowsUsed: number;
+  usersMatched: number;
+  unmatchedCount: number;
+  unmatchedRows: Array<{ rowNumber: number; username: string; date: string | null; time: string | null; amountVnd: number | null }>;
+  conflicts: Array<{ fnetUserId: number; usernames: string[] }>;
+  created: number;
+  named: number;
+  linked: number;
+  merged: number;
+  unchanged: number;
+  mismatched: Array<{ fnetUserId: number; current: string; fromFile: string }>;
+  unconfirmed: FnetUnconfirmed[];
 }

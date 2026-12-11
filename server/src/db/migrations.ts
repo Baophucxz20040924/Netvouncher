@@ -168,4 +168,49 @@ CREATE TABLE settings (
   updated_at TEXT NOT NULL
 );
 `,
+  /* 2 — đọc trực tiếp CSDL FNet (MySQL): voucher theo UserId của FNet, tên học từ file Excel */ `
+-- 0 = hội viên FNet chưa biết tên đăng nhập (FNet mã hóa tên trong CSDL); tên tạm là "#<UserId>".
+ALTER TABLE players ADD COLUMN name_confirmed INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE sessions ADD COLUMN via TEXT NOT NULL DEFAULT 'PASSWORD';  -- PASSWORD | MACHINE
+ALTER TABLE sessions ADD COLUMN fnet_user_id INTEGER;                  -- phiên MACHINE: UserId FNet đang ngồi máy
+ALTER TABLE sessions ADD COLUMN machine_ip TEXT;
+
+-- Mỗi UserId của FNet thuộc về đúng một tài khoản; một tài khoản có thể có nhiều UserId (FNet có tên trùng).
+CREATE TABLE fnet_users (
+  fnet_user_id INTEGER PRIMARY KEY,
+  player_id    INTEGER NOT NULL REFERENCES players(id),
+  name_source  TEXT,          -- SEED | EXCEL | NULL (chưa biết tên)
+  created_at   TEXT NOT NULL,
+  named_at     TEXT
+);
+CREATE INDEX ix_fnet_users_player ON fnet_users(player_id);
+
+-- Giao dịch "Tiền nạp hội viên" (PaymentType 4) đã đọc từ bảng paymenttb của FNet.
+CREATE TABLE fnet_payments (
+  voucher_id   INTEGER PRIMARY KEY,   -- paymenttb.VoucherId
+  fnet_user_id INTEGER NOT NULL,
+  txn_date     TEXT NOT NULL,
+  txn_time     TEXT NOT NULL,
+  amount_vnd   INTEGER NOT NULL,
+  machine_name TEXT,
+  read_at      TEXT NOT NULL
+);
+CREATE INDEX ix_fnet_payments_user_date ON fnet_payments(fnet_user_id, txn_date);
+CREATE INDEX ix_fnet_payments_date ON fnet_payments(txn_date);
+
+-- Đã cộng bao nhiêu cho mỗi (UserId, ngày): voucher tính trên tiền nạp RÒNG trong ngày, như khi import Excel.
+CREATE TABLE fnet_day_credits (
+  fnet_user_id    INTEGER NOT NULL,
+  txn_date        TEXT NOT NULL,
+  credited_x100   INTEGER NOT NULL DEFAULT 0,
+  credited_vnd    INTEGER NOT NULL DEFAULT 0,
+  credited_topups INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (fnet_user_id, txn_date)
+);
+
+CREATE TABLE fnet_state (
+  key   TEXT PRIMARY KEY,   -- cursor | last_ok_at | last_error | last_error_at
+  value TEXT
+);
+`,
 ];

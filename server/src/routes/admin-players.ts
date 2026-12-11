@@ -15,7 +15,9 @@ const PLAYER_SELECT = `
   SELECT id, username, display_name AS displayName, status, balance_x100 AS balanceX100,
          lifetime_topup_vnd AS lifetimeTopupVnd, lifetime_vouchers_x100 AS lifetimeVouchersX100,
          created_via AS createdVia, created_at AS createdAt, last_login_at AS lastLoginAt,
-         (password_hash IS NULL) AS usesDefaultPassword, must_change_password AS mustChangePassword
+         (password_hash IS NULL) AS usesDefaultPassword, must_change_password AS mustChangePassword,
+         name_confirmed AS nameConfirmed,
+         (SELECT group_concat(f.fnet_user_id, ', ') FROM fnet_users f WHERE f.player_id = players.id) AS fnetUserIds
   FROM players`;
 
 const SORTS: Record<string, string> = {

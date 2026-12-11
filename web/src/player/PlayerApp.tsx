@@ -6,7 +6,7 @@ import type { PlayerMe } from '../lib/types.ts';
 import { PlayerChangePassword } from './ChangePassword.tsx';
 import { PlayerHistory } from './History.tsx';
 import { PlayerHome } from './Home.tsx';
-import { PlayerLogin } from './Login.tsx';
+import { MANUAL_LOGIN_KEY, PlayerLogin } from './Login.tsx';
 import { PlayerOrders } from './Orders.tsx';
 import { PlayerShop } from './Shop.tsx';
 import { PLoading } from './pui.tsx';
@@ -37,6 +37,8 @@ export function PlayerApp() {
   }, []);
 
   const logout = useCallback(async () => {
+    // Bấm đăng xuất thì không tự vào lại theo máy ngay, để đăng nhập tài khoản khác bằng mật khẩu nếu muốn.
+    sessionStorage.setItem(MANUAL_LOGIN_KEY, '1');
     try {
       await api('/auth/logout', { method: 'POST' });
     } catch {
@@ -138,6 +140,12 @@ function PlayerLayout() {
           </button>
         </div>
       </header>
+      {me && !me.nameConfirmed && (
+        <div className="mb-4 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
+          Tài khoản của bạn chưa được xác nhận tên trên hệ thống voucher. Voucher vẫn được cộng đầy đủ mỗi lần nạp; quầy sẽ xác nhận
+          tên sau, khi đó bạn đăng nhập được bằng tên tài khoản FNet ở mọi máy.
+        </div>
+      )}
       <main className="flex-1 pb-10">
         <Outlet />
       </main>

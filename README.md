@@ -88,9 +88,35 @@ Script báo **[ĐẠT] / [LƯU Ý] / [LỖI]** kèm cách xử lý cho từng m�
 
 ## Việc hằng ngày
 
-**Admin (cuối ngày):** FNet → Thống kê doanh thu → xuất Excel → `http://localhost:8080/admin` → **Import cuối ngày** → kiểm tra bản xem trước (đối chiếu tổng tiền hợp lệ với tổng "Tiền nạp hội viên" trên FNet) → **Xác nhận cộng voucher**. Chọn nhầm file thì vào **Lịch sử import → Hoàn tác**.
+**Admin (cuối ngày, chỉ khi chưa bật [đọc trực tiếp FNet](#đọc-trực-tiếp-fnet-không-cần-import-cuối-ngày)):** FNet → Thống kê doanh thu → xuất Excel → `http://localhost:8080/admin` → **FNet / Import** → kiểm tra bản xem trước (đối chiếu tổng tiền hợp lệ với tổng "Tiền nạp hội viên" trên FNet) → **Xác nhận cộng voucher**. Chọn nhầm file thì vào **Lịch sử import → Hoàn tác**.
 
 **Nhân viên quầy:** đăng nhập `/admin` bằng tài khoản nhân viên (Admin tạo trong **Tài khoản nhân viên**). Nhân viên chỉ thấy **Khu nhân viên**: xử lý đơn đổi quà (khách đưa mã `DV-xxxxxx` → giao quà → bấm **Đã giao**) và tra cứu người chơi / reset mật khẩu khi khách quên.
+
+## Đọc trực tiếp FNet (không cần import cuối ngày)
+
+FNet lưu dữ liệu trong MySQL (dịch vụ `MySQL57`, CSDL `fnet`). Khi bật chế độ này, Net Voucher đọc tiền nạp mới mỗi 30 giây bằng một tài khoản MySQL **chỉ có quyền SELECT**, và cộng voucher ngay sau khi khách nạp.
+
+- **Chỉ tính** `paymenttb.PaymentType = 4` (Tiền nạp hội viên, kể cả dòng âm khi trừ lại tiền). Tiền tặng / khuyến mãi (loại 11) và tiền giờ khách vãng lai (loại 30) không tính. Voucher tính trên tiền nạp ròng trong ngày, giống hệt import Excel. **Thứ Hai** (ngày quán tặng tiền nạp x2) chỉ ghi nhận số tiền thực nạp, không cộng voucher; đổi ngày trong **Cài đặt → Ngày KHÔNG cộng voucher**. Đã đối chiếu với 13 ngày dữ liệu thật: số voucher của từng khách khớp tuyệt đối.
+- **Tên đăng nhập:** FNet mã hóa tên trong CSDL, nên voucher được cộng theo `UserId` của FNet. Khách mới hiện là *“Hội viên #UserId — chưa xác nhận tên”*; trang **FNet / Import** ghi rõ cần xuất file Thống kê doanh thu của ngày nào. Kéo file đó vào là hệ thống nhận tên (chỉ ghép tên, không cộng voucher).
+- **Tự đăng nhập theo máy:** khách mở trang voucher trên máy trạm là vào thẳng tài khoản FNet đang chơi trên máy đó (tra phiên chơi theo IP máy trạm trong `systemlogtb`). Vẫn đăng nhập được bằng tên + mật khẩu như cũ.
+- Lần đầu bật, hệ thống chỉ ghi nhớ giao dịch mới nhất của FNet, **không** cộng giao dịch cũ.
+
+Bật lên (trên máy tính tiền, lúc quán vắng, cần tắt FNet khoảng 2 phút):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\fnet-create-readonly-user.ps1   # tạo tài khoản MySQL chỉ đọc, ghi vào config.json
+npm run fnet:check -- 192.168.100.150                                         # kiểm tra kết nối (chỉ đọc), IP là một máy trạm đang có khách
+powershell -ExecutionPolicy Bypass -File deploy\update-windows.ps1              # hoặc khởi động lại tác vụ NetVoucher để server đọc config mới
+```
+
+Chạy thử rồi chạy thật:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\reset-data.ps1                  # làm trống người chơi / voucher (giữ admin, cài đặt, quà); -All: xóa hết
+powershell -ExecutionPolicy Bypass -File deploy\fnet-seed-names.ps1 "D:\thong-ke-2025-2026.xlsx"   # ghép sẵn tên cho mọi hội viên, số dư 0
+```
+
+`fnet-seed-names.ps1` nhận một hoặc nhiều file Thống kê doanh thu (xuất khoảng ngày dài nhất FNet cho phép). Tiền nạp trước lúc chạy `reset-data.ps1` không bao giờ được cộng voucher.
 
 ## Sao lưu và khôi phục
 
