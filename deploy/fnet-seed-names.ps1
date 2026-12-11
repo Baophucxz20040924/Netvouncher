@@ -26,10 +26,11 @@ $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'Chưa có Node.js. Cài Node.js 24 LTS rồi chạy lại.' }
-$paths = foreach ($f in $Files) {
-  if (-not (Test-Path $f)) { throw "Không thấy file: $f" }
-  (Resolve-Path $f).Path
-}
+# @( ) để luôn là mảng: chỉ có một file thì PowerShell trả về chuỗi, "@paths" sẽ tách chuỗi thành từng ký tự.
+$paths = @(foreach ($f in $Files) {
+  if (-not (Test-Path -LiteralPath $f)) { throw "Không thấy file: $f" }
+  (Resolve-Path -LiteralPath $f).Path
+})
 
 & node server\src\cli.ts fnet-seed-names @paths
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
