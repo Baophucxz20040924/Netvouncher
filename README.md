@@ -118,6 +118,25 @@ powershell -ExecutionPolicy Bypass -File deploy\fnet-seed-names.ps1 "D:\thong-ke
 
 `fnet-seed-names.ps1` nhận một hoặc nhiều file Thống kê doanh thu (xuất khoảng ngày dài nhất FNet cho phép). Tiền nạp trước lúc chạy `reset-data.ps1` không bao giờ được cộng voucher.
 
+## Vòng quay may mắn
+
+- **Khách:** mục **Vòng quay** trên trang voucher, mỗi lượt mặc định 5 voucher. Kết quả do server chọn ngẫu nhiên theo tỉ lệ đã cài; khách chỉ thấy tên các ô, không thấy tỉ lệ.
+- **Quầy:** trang admin → **Vòng quay may mắn**. Khách đưa mã `VQ-xxxxxx`; quầy trao quà rồi bấm **Đã trao**.
+  - Thưởng tiền phải nạp vào FNet bằng **"Quản lý tặng tiền"**, không dùng "Tiền nạp hội viên". Nạp nhầm thì khách được cộng thêm voucher.
+- **Admin:** cùng trang đó có thống kê chi phí và bảng chỉnh tên ô, loại, giá trị, tỉ lệ. Chi phí trung bình mỗi lượt được tính sẵn.
+- **Mặc định:**
+
+  | Ô | Tỉ lệ |
+  |---|---|
+  | Chúc bạn may mắn lần sau | 45% |
+  | 2.000đ vào tài khoản | 20% |
+  | 5.000đ vào tài khoản | 12% |
+  | Nước suối (giá vốn 4.000đ) | 10% |
+  | Sting vàng (9.000đ) | 8% |
+  | 10.000đ vào tài khoản | 5% |
+
+  Chi phí trung bình khoảng 2.620đ mỗi lượt, tức khoảng 5,2% của 50.000đ tiền nạp tạo ra 5 voucher.
+
 ## Sao lưu và khôi phục
 
 - Tự sao lưu vào `data\backups\`: khi bật máy (mỗi ngày một bản) và sau mỗi lần import / hoàn tác; giữ 30 bản gần nhất. Nên chép thư mục này ra USB mỗi tuần.

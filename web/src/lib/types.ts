@@ -194,6 +194,51 @@ export interface Settings {
   categories: string[];
   /** Thứ không cộng voucher: 0 = Chủ nhật, 1 = thứ Hai … 6 = thứ Bảy. */
   noVoucherWeekdays: number[];
+  wheelEnabled: boolean;
+  wheelCostX100: number;
+  wheelPrizes: WheelPrize[];
+}
+
+export type WheelPrizeKind = 'NONE' | 'CREDIT' | 'ITEM';
+
+export interface WheelPrize {
+  id: string;
+  label: string;
+  kind: WheelPrizeKind;
+  /** CREDIT: số tiền nạp vào tài khoản; ITEM: giá vốn ước tính. */
+  valueVnd: number;
+  weight: number;
+}
+
+export interface WheelSpin {
+  id: number;
+  code: string;
+  playerId: number;
+  username: string;
+  costX100: number;
+  prizeId: string;
+  prizeLabel: string;
+  prizeKind: WheelPrizeKind;
+  prizeValueVnd: number;
+  status: 'NONE' | 'PENDING' | 'FULFILLED';
+  createdAt: string;
+  handledAt: string | null;
+  handledByName: string | null;
+}
+
+export interface WheelInfo {
+  enabled: boolean;
+  costX100: number;
+  prizes: Array<Pick<WheelPrize, 'id' | 'label' | 'kind'>>;
+  recent: WheelSpin[];
+}
+
+export interface WheelStats {
+  spins: number;
+  spentX100: number;
+  wins: number;
+  pending: number;
+  prizeCostVnd: number;
 }
 
 export interface FnetUnconfirmed {

@@ -53,7 +53,8 @@ export function AdminSettings() {
   const str = (k: string) => String(form[k] ?? '');
 
   const save = async () => {
-    const next: Settings = {
+    // Vòng quay được cài đặt ở trang riêng "Vòng quay may mắn".
+    const next: Omit<Settings, 'wheelEnabled' | 'wheelCostX100' | 'wheelPrizes'> = {
       cafeName: str('cafeName').trim(),
       announcement: str('announcement').trim(),
       vndPerVoucher: Number(str('vndPerVoucher')),

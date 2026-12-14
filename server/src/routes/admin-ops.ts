@@ -35,9 +35,14 @@ export function dailyReport(db: DB, from: string, to: string): DailyRow[] {
   );
   const redeem = all<{ date: string; redeemedX100: number; redemptions: number }>(
     db,
-    `SELECT substr(created_at, 1, 10) AS date, SUM(total_x100) AS redeemedX100, COUNT(*) AS redemptions
-     FROM redemptions WHERE status IN ('PENDING','FULFILLED') AND substr(created_at, 1, 10) BETWEEN :from AND :to
-     GROUP BY substr(created_at, 1, 10)`,
+    // Voucher đã dùng = đổi quà + vòng quay may mắn; "redemptions" chỉ đếm đơn đổi quà.
+    `SELECT date, SUM(x) AS redeemedX100, SUM(n) AS redemptions FROM (
+       SELECT substr(created_at, 1, 10) AS date, total_x100 AS x, 1 AS n
+       FROM redemptions WHERE status IN ('PENDING','FULFILLED') AND substr(created_at, 1, 10) BETWEEN :from AND :to
+       UNION ALL
+       SELECT substr(created_at, 1, 10), cost_x100, 0
+       FROM wheel_spins WHERE substr(created_at, 1, 10) BETWEEN :from AND :to
+     ) GROUP BY date`,
     { from, to },
   );
   const byDate = new Map<string, DailyRow>();
@@ -81,6 +86,7 @@ export function registerAdminOpsRoutes(app: FastifyInstance, ctx: Ctx): void {
 
   app.get('/api/admin/redemptions/pending-count', { preHandler: anyStaff }, async () => ({
     count: one<{ n: number }>(db, `SELECT COUNT(*) AS n FROM redemptions WHERE status = 'PENDING'`)!.n,
+    spins: one<{ n: number }>(db, `SELECT COUNT(*) AS n FROM wheel_spins WHERE status = 'PENDING'`)!.n,
   }));
 
   app.post('/api/admin/redemptions/:id/fulfill', { preHandler: anyStaff }, async (req) =>

@@ -213,4 +213,22 @@ CREATE TABLE fnet_state (
   value TEXT
 );
 `,
+  /* 3 — vòng quay may mắn: mỗi lượt quay trừ voucher, quà trúng chờ nhân viên trao tại quầy */ `
+CREATE TABLE wheel_spins (
+  id              INTEGER PRIMARY KEY,
+  code            TEXT UNIQUE,
+  player_id       INTEGER NOT NULL REFERENCES players(id),
+  cost_x100       INTEGER NOT NULL,
+  prize_id        TEXT NOT NULL,
+  prize_label     TEXT NOT NULL,
+  prize_kind      TEXT NOT NULL CHECK (prize_kind IN ('NONE','CREDIT','ITEM')),
+  prize_value_vnd INTEGER NOT NULL DEFAULT 0,   -- CREDIT: số tiền nạp vào tài khoản; ITEM: giá vốn ước tính
+  status          TEXT NOT NULL CHECK (status IN ('NONE','PENDING','FULFILLED')),
+  created_at      TEXT NOT NULL,
+  handled_by      INTEGER REFERENCES staff_accounts(id),
+  handled_at      TEXT
+);
+CREATE INDEX ix_spins_status ON wheel_spins(status, id);
+CREATE INDEX ix_spins_player ON wheel_spins(player_id, id);
+`,
 ];

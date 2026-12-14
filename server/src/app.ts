@@ -17,6 +17,7 @@ import { registerAdminPlayerRoutes } from './routes/admin-players.ts';
 import { registerAdminShopRoutes } from './routes/admin-shop.ts';
 import { registerAdminSystemRoutes } from './routes/admin-system.ts';
 import { registerPlayerRoutes } from './routes/player.ts';
+import { registerWheelRoutes } from './routes/wheel.ts';
 
 export interface BuiltApp {
   app: FastifyInstance;
@@ -94,6 +95,7 @@ export async function buildApp(config: AppConfig, opts: { db?: DB; fnet?: FnetSo
   registerAdminPlayerRoutes(app, ctx);
   registerAdminShopRoutes(app, ctx);
   registerAdminOpsRoutes(app, ctx);
+  registerWheelRoutes(app, ctx);
 
   // Ảnh vật phẩm do admin tải lên.
   const itemsDir = path.join(config.dataDir, 'uploads', 'items');

@@ -9,6 +9,7 @@ import { PlayerHome } from './Home.tsx';
 import { MANUAL_LOGIN_KEY, PlayerLogin } from './Login.tsx';
 import { PlayerOrders } from './Orders.tsx';
 import { PlayerShop } from './Shop.tsx';
+import { PlayerWheel } from './Wheel.tsx';
 import { PLoading } from './pui.tsx';
 
 interface PlayerCtxValue {
@@ -75,6 +76,7 @@ export function PlayerApp() {
               <Route element={<PlayerLayout />}>
                 <Route index element={<PlayerHome />} />
                 <Route path="cua-hang" element={<PlayerShop />} />
+                <Route path="vong-quay" element={<PlayerWheel />} />
                 <Route path="lich-su" element={<PlayerHistory />} />
                 <Route path="don-doi-qua" element={<PlayerOrders />} />
               </Route>
@@ -98,6 +100,7 @@ function RequireAuth() {
 const NAV = [
   { to: '/', label: 'Trang chủ', end: true },
   { to: '/cua-hang', label: 'Đổi quà' },
+  { to: '/vong-quay', label: 'Vòng quay' },
   { to: '/don-doi-qua', label: 'Đơn của tôi' },
   { to: '/lich-su', label: 'Lịch sử' },
 ];

@@ -6,6 +6,7 @@
  *   npm run fnet:check -- [IP máy trạm ...]         kiểm tra kết nối FNet (chỉ đọc)
  */
 import fs from 'node:fs';
+import mysql from 'mysql2/promise';
 import path from 'node:path';
 import { backup } from 'node:sqlite';
 import { loadConfig } from './config.ts';
@@ -157,6 +158,7 @@ async function resetData(flags: string[]): Promise<void> {
     tx(db, () => {
       for (const t of [
         'voucher_ledger',
+        'wheel_spins',
         'redemptions',
         'import_rows',
         'fnet_day_credits',
@@ -205,9 +207,34 @@ async function fnetCheck(ips: string[]): Promise<void> {
   }
 }
 
+/** Chỉ đọc: các lần "Quản lý tặng tiền" gần nhất (PaymentType 11), để xem ghi chú nhập tay nằm ở cột nào. */
+async function fnetGifts(args: string[]): Promise<void> {
+  const config = loadConfig();
+  if (!config.fnet) throw new Error('config.json chưa có mục "fnet". Chạy deploy\\fnet-create-readonly-user.ps1 trước.');
+  const limit = Math.min(50, Math.max(1, Number(args[0]) || 10));
+  const c = config.fnet;
+  const conn = await mysql.createConnection({ host: c.host, port: c.port, user: c.user, password: c.password, database: c.database, dateStrings: true, decimalNumbers: true, connectTimeout: 5000 });
+  try {
+    const [rows] = await conn.query(
+      'SELECT VoucherId, UserId, VoucherDate, VoucherTime, Amount, Note, UserNote, MachineName FROM paymenttb WHERE PaymentType = 11 ORDER BY VoucherId DESC LIMIT ?',
+      [limit],
+    );
+    const list = rows as Array<Record<string, unknown>>;
+    console.log(`${list.length} lần tặng tiền gần nhất (mới nhất trước):`);
+    for (const g of list) {
+      console.log(`  #${g.VoucherId}  UserId ${g.UserId}  ${g.VoucherDate} ${g.VoucherTime}  ${formatVnd(Number(g.Amount))}`);
+      console.log(`      Note    : ${JSON.stringify(g.Note ?? null)}`);
+      console.log(`      UserNote: ${JSON.stringify(g.UserNote ?? null)}`);
+    }
+  } finally {
+    await conn.end();
+  }
+}
+
 async function main(): Promise<void> {
   if (command === 'import-dry' && args.length) importDry(args);
   else if (command === 'fnet-check') await fnetCheck(args);
+  else if (command === 'fnet-gifts') await fnetGifts(args);
   else if (command === 'fnet-seed-names' && args.length) await seedNames(args);
   else if (command === 'reset-data') await resetData(args);
   else {
@@ -216,6 +243,7 @@ async function main(): Promise<void> {
     console.log('  node src/cli.ts fnet-seed-names <file.xlsx> [...]');
     console.log('  node src/cli.ts reset-data --yes [--all]');
     console.log('  node src/cli.ts fnet-check [IP máy trạm ...]');
+    console.log('  node src/cli.ts fnet-gifts [số dòng]');
     process.exitCode = 1;
   }
 }

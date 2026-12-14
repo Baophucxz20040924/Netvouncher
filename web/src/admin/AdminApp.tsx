@@ -15,6 +15,7 @@ import { AdminReports } from './Reports.tsx';
 import { AdminSettings } from './Settings.tsx';
 import { AdminShop } from './Shop.tsx';
 import { AdminStaff } from './Staff.tsx';
+import { AdminWheel } from './Wheel.tsx';
 
 interface StaffCtxValue {
   me: StaffMe | null;
@@ -79,6 +80,7 @@ export function AdminApp() {
             <Route element={<AdminLayout />}>
               <Route index element={me?.role === 'ADMIN' ? <AdminOverview /> : <Navigate to="don-doi-qua" replace />} />
               <Route path="don-doi-qua" element={<AdminRedemptions />} />
+              <Route path="vong-quay" element={<AdminWheel />} />
               <Route path="nguoi-choi" element={<AdminPlayers />} />
               <Route path="nguoi-choi/:id" element={<AdminPlayerDetail />} />
               <Route element={<RequireAdmin />}>
@@ -119,7 +121,7 @@ const linkClass = ({ isActive }: { isActive: boolean }) =>
 function AdminLayout() {
   const { me, logout } = useStaff();
   const navigate = useNavigate();
-  const pending = useApi<{ count: number }>('/admin/redemptions/pending-count');
+  const pending = useApi<{ count: number; spins: number }>('/admin/redemptions/pending-count');
   useInterval(() => void pending.reload(), 30_000);
   const isAdmin = me?.role === 'ADMIN';
 
@@ -139,6 +141,10 @@ function AdminLayout() {
           <NavLink to="/admin/don-doi-qua" className={linkClass}>
             <span>Đơn đổi quà</span>
             {!!pending.data?.count && <span className="rounded-full bg-amber-400 px-2 text-xs font-bold text-slate-900">{pending.data.count}</span>}
+          </NavLink>
+          <NavLink to="/admin/vong-quay" className={linkClass}>
+            <span>Vòng quay may mắn</span>
+            {!!pending.data?.spins && <span className="rounded-full bg-amber-400 px-2 text-xs font-bold text-slate-900">{pending.data.spins}</span>}
           </NavLink>
           <NavLink to="/admin/nguoi-choi" className={linkClass}>
             Tra cứu người chơi
