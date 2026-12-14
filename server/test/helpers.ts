@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import * as XLSX from 'xlsx';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
-import type { FnetPayment, FnetSource } from '../src/fnet/source.ts';
+import type { FnetGift, FnetPayment, FnetSource } from '../src/fnet/source.ts';
 
 export const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 export const FILE_0912 = path.join(FIXTURES, 'fnet-2026-12-09.xlsx');
@@ -57,6 +57,18 @@ export class FakeFnet implements FnetSource {
   async topupsBetween(from: string, to: string) {
     this.check();
     return this.payments.filter((p) => p.date >= from && p.date <= to);
+  }
+  gifts: FnetGift[] = [];
+
+  /** "Quản lý tặng tiền" có ghi chú (UserNote). */
+  gift(fnetUserId: number, amountVnd: number, userNote: string, date = '2026-12-22', time = '12:00:00'): FnetGift {
+    const g = { voucherId: this.nextId++, fnetUserId, date, time, amountVnd, userNote };
+    this.gifts.push(g);
+    return g;
+  }
+  async giftsAfter(afterId: number, limit: number) {
+    this.check();
+    return this.gifts.filter((g) => g.voucherId > afterId && g.userNote !== '').slice(0, limit);
   }
   async userAtIp(ip: string) {
     this.check();

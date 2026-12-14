@@ -12,6 +12,17 @@ import mysql from 'mysql2/promise';
 import type { FnetConfig } from '../config.ts';
 
 export const TOPUP_PAYMENT_TYPE = 4;
+/** "Quản lý tặng tiền": ghi chú nhân viên gõ khi tặng nằm ở cột UserNote (Note do FNet tự điền). */
+export const GIFT_PAYMENT_TYPE = 11;
+
+export interface FnetGift {
+  voucherId: number;
+  fnetUserId: number;
+  date: string;
+  time: string;
+  amountVnd: number;
+  userNote: string;
+}
 
 export interface FnetPayment {
   voucherId: number;
@@ -29,6 +40,8 @@ export interface FnetSource {
   topupsAfter(afterId: number, limit: number): Promise<FnetPayment[]>;
   /** Tiền nạp hội viên trong khoảng ngày (để học tên từ file Excel). */
   topupsBetween(from: string, to: string): Promise<FnetPayment[]>;
+  /** Các lần tặng tiền CÓ ghi chú, VoucherId > afterId, theo thứ tự tăng dần (để tự xác nhận thưởng vòng quay). */
+  giftsAfter(afterId: number, limit: number): Promise<FnetGift[]>;
   /** UserId đang chơi trên máy trạm có IP này (null nếu máy chưa đăng nhập FNet). */
   userAtIp(ip: string): Promise<number | null>;
   close(): Promise<void>;
@@ -89,6 +102,21 @@ export function createMysqlSource(cfg: FnetConfig): FnetSource {
         [from, to, TOPUP_PAYMENT_TYPE],
       );
       return rows.map(toPayment);
+    },
+    async giftsAfter(afterId, limit) {
+      const rows = await select(
+        `SELECT VoucherId, UserId, VoucherDate, VoucherTime, Amount, UserNote FROM paymenttb
+         WHERE VoucherId > ? AND PaymentType = ? AND UserNote IS NOT NULL AND UserNote <> '' ORDER BY VoucherId LIMIT ?`,
+        [afterId, GIFT_PAYMENT_TYPE, limit],
+      );
+      return rows.map((r) => ({
+        voucherId: Number(r.VoucherId),
+        fnetUserId: Number(r.UserId),
+        date: toDate(r.VoucherDate),
+        time: String(r.VoucherTime).slice(0, 8),
+        amountVnd: Math.round(Number(r.Amount)),
+        userNote: String(r.UserNote ?? ''),
+      }));
     },
     async userAtIp(ip) {
       // Dòng mới nhất của máy này: đang có người chơi (UserId, chưa kết thúc) hay máy đang trống.

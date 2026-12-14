@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import type { Ctx } from '../context.ts';
+import { all } from '../db/connection.ts';
 import { badRequest } from '../lib/errors.ts';
-import { isIsoDate } from '../lib/time.ts';
+import { addDays, isIsoDate, todayVN } from '../lib/time.ts';
 import { playerActor, requirePlayer, requireStaff, staffActor } from '../modules/auth.ts';
 import { getSettings } from '../modules/settings.ts';
 import { fulfillSpin, listSpins, spinWheel, wheelStats, type SpinStatus } from '../modules/wheel.ts';
@@ -41,6 +42,22 @@ export function registerWheelRoutes(app: FastifyInstance, ctx: Ctx): void {
     const to = strQuery(req, 'to');
     if ((from && !isIsoDate(from)) || (to && !isIsoDate(to))) throw badRequest('Ngày không hợp lệ.');
     return wheelStats(db, from, to);
+  });
+
+  // Lần tặng tiền trên FNet có ghi chú mã VQ nhưng không khớp (7 ngày gần nhất): quầy kiểm tra và xử lý tay.
+  app.get('/api/admin/wheel/issues', { preHandler: anyStaff }, async () => {
+    const rows = all<{ id: number; fnetVoucherId: number; details: string; createdAt: string }>(
+      db,
+      `SELECT id, target_id AS fnetVoucherId, details, created_at AS createdAt FROM audit_logs
+       WHERE action = 'WHEEL_AUTO_MISMATCH' AND created_at >= :since ORDER BY id DESC LIMIT 20`,
+      { since: `${addDays(todayVN(), -7)} 00:00:00` },
+    );
+    return {
+      items: rows.map((r) => {
+        const d = JSON.parse(r.details || '{}') as { codes?: string[]; note?: string; reason?: string };
+        return { id: r.id, fnetVoucherId: r.fnetVoucherId, createdAt: r.createdAt, codes: d.codes ?? [], note: d.note ?? '', reason: d.reason ?? '' };
+      }),
+    };
   });
 
   app.post('/api/admin/wheel/spins/:id/fulfill', { preHandler: anyStaff }, async (req) => fulfillSpin(db, idParam(req), staffActor(req)));

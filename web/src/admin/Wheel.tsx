@@ -15,8 +15,43 @@ const TABS = [
 
 const KIND_LABEL: Record<WheelPrizeKind, string> = { NONE: 'Không trúng', CREDIT: 'Tiền vào tài khoản', ITEM: 'Quà tại quầy' };
 
+interface GiftIssue {
+  id: number;
+  fnetVoucherId: number;
+  createdAt: string;
+  codes: string[];
+  note: string;
+  reason: string;
+}
+
+/** Lần tặng tiền có ghi chú mã VQ nhưng không khớp, để quầy kiểm tra. */
+function GiftIssues() {
+  const issues = useApi<{ items: GiftIssue[] }>('/admin/wheel/issues');
+  useInterval(() => void issues.reload(), 30_000);
+  const items = issues.data?.items ?? [];
+  if (!items.length) return null;
+  return (
+    <Card title="Ghi chú tặng tiền không khớp (7 ngày gần nhất)">
+      <p className="mb-2 text-sm text-slate-600">
+        Các lượt này vẫn đang chờ trao. Kiểm tra lại trên FNet: tặng sai tài khoản thì trừ lại và tặng đúng người, sai số tiền thì tặng bù; xong bấm “Đã trao” cho
+        lượt đó.
+      </p>
+      <Table head={['Lúc', 'Giao dịch FNet', 'Ghi chú', 'Lý do']}>
+        {items.map((i) => (
+          <tr key={i.id}>
+            <td className={td}>{fmtDateTime(i.createdAt)}</td>
+            <td className={`${td} font-mono`}>#{i.fnetVoucherId}</td>
+            <td className={td}>{i.note}</td>
+            <td className={`${td} text-rose-700`}>{i.reason}</td>
+          </tr>
+        ))}
+      </Table>
+    </Card>
+  );
+}
+
 function howToGive(s: WheelSpin): string {
-  if (s.prizeKind === 'CREDIT') return `Nạp ${fmtVnd(s.prizeValueVnd)} vào FNet bằng "Quản lý tặng tiền"`;
+  if (s.prizeKind === 'CREDIT') return `Tặng ${fmtVnd(s.prizeValueVnd)} trên FNet, ghi chú ${s.code}`;
   if (s.prizeKind === 'ITEM') return `Đưa 1 ${s.prizeLabel}`;
   return '';
 }
@@ -30,9 +65,10 @@ export function AdminWheel() {
         Vòng quay may mắn
       </PageTitle>
       <Notice tone="warn">
-        Thưởng tiền: nạp vào FNet bằng mục <b>“Quản lý tặng tiền”</b>, <b>không</b> dùng “Tiền nạp hội viên”. Nếu nạp nhầm thành tiền nạp hội viên, khách sẽ
-        được cộng thêm voucher và doanh thu bị tính sai.
+        <b>Thưởng tiền:</b> trên FNet dùng <b>“Quản lý tặng tiền”</b> (không dùng “Tiền nạp hội viên”), tặng đúng tài khoản của khách, đúng số tiền, và{' '}
+        <b>gõ mã VQ-xxxxxx vào ô ghi chú</b>. Khoảng 30 giây sau hệ thống tự chuyển sang “Đã trao”, không cần bấm. Quà tại quầy (nước) vẫn bấm “Đã trao” như cũ.
       </Notice>
+      <GiftIssues />
       <SpinQueue />
       {isAdmin && <WheelStatsCard />}
       {isAdmin && <WheelConfig />}
@@ -110,9 +146,9 @@ function SpinQueue() {
                   {s.status === 'PENDING' && <Badge color="amber">Chờ trao</Badge>}
                   {s.status === 'FULFILLED' && <Badge color="green">Đã trao</Badge>}
                   {s.status === 'NONE' && <Badge color="gray">Không trúng</Badge>}
-                  {s.handledByName && (
+                  {s.status === 'FULFILLED' && (
                     <div className="text-xs text-slate-500">
-                      {s.handledByName} · {fmtDateTime(s.handledAt)}
+                      {s.fnetVoucherId ? `Tự động từ FNet (#${s.fnetVoucherId})` : s.handledByName} · {fmtDateTime(s.handledAt)}
                     </div>
                   )}
                 </td>

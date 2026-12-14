@@ -224,6 +224,8 @@ export interface WheelSpin {
   createdAt: string;
   handledAt: string | null;
   handledByName: string | null;
+  /** Giao dịch tặng tiền trên FNet đã tự xác nhận lượt này. */
+  fnetVoucherId: number | null;
 }
 
 export interface WheelInfo {

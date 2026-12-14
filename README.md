@@ -123,6 +123,10 @@ powershell -ExecutionPolicy Bypass -File deploy\fnet-seed-names.ps1 "D:\thong-ke
 - **Khách:** mục **Vòng quay** trên trang voucher, mỗi lượt mặc định 5 voucher. Kết quả do server chọn ngẫu nhiên theo tỉ lệ đã cài; khách chỉ thấy tên các ô, không thấy tỉ lệ.
 - **Quầy:** trang admin → **Vòng quay may mắn**. Khách đưa mã `VQ-xxxxxx`; quầy trao quà rồi bấm **Đã trao**.
   - Thưởng tiền phải nạp vào FNet bằng **"Quản lý tặng tiền"**, không dùng "Tiền nạp hội viên". Nạp nhầm thì khách được cộng thêm voucher.
+  - Gõ mã `VQ-xxxxxx` vào ô ghi chú khi tặng tiền (FNet lưu ở cột `paymenttb.UserNote`). Khoảng 30 giây sau, server tự chuyển lượt đó sang **Đã trao**, không cần bấm.
+  - Server chỉ tự chuyển khi khớp cả ba điều kiện: đúng tài khoản của khách, đúng số tiền thưởng, và lượt đó là thưởng tiền.
+  - Một lần tặng có thể ghi nhiều mã; khi đó tổng tiền phải bằng tổng thưởng của các mã.
+  - Ghi chú không khớp thì hiện ở đầu trang Vòng quay để quầy xử lý tay.
 - **Admin:** cùng trang đó có thống kê chi phí và bảng chỉnh tên ô, loại, giá trị, tỉ lệ. Chi phí trung bình mỗi lượt được tính sẵn.
 - **Mặc định:**
 

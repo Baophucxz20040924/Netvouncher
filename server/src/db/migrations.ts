@@ -231,4 +231,7 @@ CREATE TABLE wheel_spins (
 CREATE INDEX ix_spins_status ON wheel_spins(status, id);
 CREATE INDEX ix_spins_player ON wheel_spins(player_id, id);
 `,
+  /* 4 — thưởng tiền vòng quay được tự xác nhận khi quầy tặng tiền trên FNet kèm ghi chú mã VQ */ `
+ALTER TABLE wheel_spins ADD COLUMN fnet_voucher_id INTEGER;   -- paymenttb.VoucherId của lần tặng tiền đã xác nhận lượt này
+`,
 ];

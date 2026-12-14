@@ -13,6 +13,7 @@ import { formatVnd } from '../lib/text.ts';
 import { nowVN } from '../lib/time.ts';
 import { applyLedger } from '../modules/ledger.ts';
 import { getSettings } from '../modules/settings.ts';
+import { applyGiftNotes } from '../modules/wheel.ts';
 import type { FnetPayment, FnetSource } from './source.ts';
 
 const BATCH = 500;
@@ -179,6 +180,7 @@ export async function pollOnce(ctx: Ctx, source: FnetSource): Promise<number> {
       cursor = String(rows[rows.length - 1].voucherId);
       if (rows.length < BATCH) break;
     }
+    await pollGifts(ctx, source);
     tx(db, () => {
       setState(db, 'last_ok_at', nowVN());
       setState(db, 'last_error', null);
@@ -197,6 +199,30 @@ export async function pollOnce(ctx: Ctx, source: FnetSource): Promise<number> {
     }
   }
   return total;
+}
+
+/**
+ * Đọc các lần "Quản lý tặng tiền" có ghi chú: ghi chú chứa mã VQ-xxxxxx thì tự xác nhận thưởng tiền của vòng quay.
+ * Lần đầu chỉ ghi nhớ vị trí, không xét các lần tặng cũ.
+ */
+async function pollGifts(ctx: Ctx, source: FnetSource): Promise<void> {
+  const { db } = ctx;
+  let cursor = getState(db, 'gift_cursor');
+  if (cursor === null) {
+    const max = await source.maxVoucherId();
+    tx(db, () => setState(db, 'gift_cursor', String(max)));
+    return;
+  }
+  for (;;) {
+    const gifts = await source.giftsAfter(Number(cursor), BATCH);
+    if (!gifts.length) break;
+    const r = applyGiftNotes(db, gifts, SYSTEM_ACTOR);
+    cursor = String(gifts[gifts.length - 1]!.voucherId);
+    tx(db, () => setState(db, 'gift_cursor', cursor));
+    if (r.fulfilled.length) ctx.log.info({ codes: r.fulfilled }, 'FNet: tự xác nhận thưởng vòng quay từ ghi chú tặng tiền');
+    for (const i of r.issues) ctx.log.warn(i, 'FNet: ghi chú tặng tiền có mã VQ nhưng không khớp');
+    if (gifts.length < BATCH) break;
+  }
 }
 
 /** Chạy pollOnce định kỳ. Trả về hàm dừng. */

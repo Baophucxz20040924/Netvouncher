@@ -175,7 +175,10 @@ async function resetData(flags: string[]): Promise<void> {
     });
   }
   tx(db, () => {
-    if (maxId !== null) setState(db, 'cursor', String(maxId));
+    if (maxId !== null) {
+      setState(db, 'cursor', String(maxId));
+      setState(db, 'gift_cursor', String(maxId));
+    }
     audit(db, CLI_ACTOR, 'DATA_RESET', {}, { all, fnetCursor: maxId, backup: path.basename(backupFile), at: nowVN() });
   });
   db.close();
