@@ -92,6 +92,8 @@ Script báo **[ĐẠT] / [LƯU Ý] / [LỖI]** kèm cách xử lý cho từng m�
 
 **Nhân viên quầy:** đăng nhập `/admin` bằng tài khoản nhân viên (Admin tạo trong **Tài khoản nhân viên**). Nhân viên chỉ thấy **Khu nhân viên**: xử lý đơn đổi quà (khách đưa mã `DV-xxxxxx` → giao quà → bấm **Đã giao**) và tra cứu người chơi / reset mật khẩu khi khách quên.
 
+**Quà giờ chơi (nạp tiền vào tài khoản FNet):** trong **Gian hàng**, điền ô **Nạp vào tài khoản FNet (đồng)** cho món đó, ví dụ `10000`. Khi nâng cấp, các món nhóm "Giờ chơi" đặt tên dạng `10k`, `20K` được điền sẵn. Đơn của món này không có nút **Đã giao**: quầy tặng tiền bằng **"Quản lý tặng tiền"** trên FNet, ghi mã `DV-xxxxxx` vào ô ghi chú, và đơn tự chuyển **Đã giao**. Cách cộng dồn khi tặng thiếu hoặc dư giống thưởng tiền vòng quay (xem dưới). Đơn đã được tặng một phần thì không từ chối hay hủy được nữa. Các đơn đặt trước khi nâng cấp vẫn bấm **Đã giao** tay như cũ.
+
 ## Đọc trực tiếp FNet (không cần import cuối ngày)
 
 FNet lưu dữ liệu trong MySQL (dịch vụ `MySQL57`, CSDL `fnet`). Khi bật chế độ này, Net Voucher đọc tiền nạp mới mỗi 30 giây bằng một tài khoản MySQL **chỉ có quyền SELECT**, và cộng voucher ngay sau khi khách nạp.
@@ -121,12 +123,16 @@ powershell -ExecutionPolicy Bypass -File deploy\fnet-seed-names.ps1 "D:\thong-ke
 ## Vòng quay may mắn
 
 - **Khách:** mục **Vòng quay** trên trang voucher, mỗi lượt mặc định 5 voucher. Kết quả do server chọn ngẫu nhiên theo tỉ lệ đã cài; khách chỉ thấy tên các ô, không thấy tỉ lệ.
-- **Quầy:** trang admin → **Vòng quay may mắn**. Khách đưa mã `VQ-xxxxxx`; quầy trao quà rồi bấm **Đã trao**.
+- **Quầy:** trang admin → **Vòng quay may mắn**. Khách đưa mã `VQ-xxxxxx`; quà tại quầy (nước) thì trao rồi bấm **Đã trao**; thưởng tiền không có nút này, chỉ tự xác nhận từ FNet như dưới đây.
   - Thưởng tiền phải nạp vào FNet bằng **"Quản lý tặng tiền"**, không dùng "Tiền nạp hội viên". Nạp nhầm thì khách được cộng thêm voucher.
   - Gõ mã `VQ-xxxxxx` vào ô ghi chú khi tặng tiền (FNet lưu ở cột `paymenttb.UserNote`). Khoảng 30 giây sau, server tự chuyển lượt đó sang **Đã trao**, không cần bấm.
-  - Server chỉ tự chuyển khi khớp cả ba điều kiện: đúng tài khoản của khách, đúng số tiền thưởng, và lượt đó là thưởng tiền.
-  - Một lần tặng có thể ghi nhiều mã; khi đó tổng tiền phải bằng tổng thưởng của các mã.
-  - Ghi chú không khớp thì hiện ở đầu trang Vòng quay để quầy xử lý tay.
+  - Chỉ tính các lần tặng đúng tài khoản của khách, và mã đó phải là thưởng tiền. Các lần tặng cùng một mã được **cộng dồn**:
+    - **Thiếu:** lượt vẫn chờ trao, danh sách hiện "còn thiếu …đ". Tặng thêm phần thiếu, ghi cùng mã; đủ là tự chuyển **Đã trao**.
+    - **Đủ:** tự chuyển **Đã trao**.
+    - **Dư** (kể cả tặng thêm sau khi đã đủ): vẫn chuyển **Đã trao** vì khách đã nhận đủ, và báo dư bao nhiêu để quầy quyết định có trừ lại không.
+  - Một lần tặng có thể ghi nhiều mã; khi đó số tiền phải bằng đúng tổng phần còn thiếu của các mã, nếu không thì không ghi nhận gì (tặng riêng từng mã sẽ được cộng dồn).
+  - Tặng nhầm tài khoản, tặng dư, mã không tồn tại hay không phải thưởng tiền thì hiện ở ô "Tặng tiền cần kiểm tra" đầu trang Vòng quay. Khi trừ lại tiền trên FNet, đừng ghi mã VQ trong ghi chú.
+- **Hỗ trợ quầy:** mỗi lượt thưởng tiền đang chờ có nút chép mã VQ, chép tên đăng nhập, chép số tiền còn phải tặng, và hiện UserId FNet của khách. Khi có khách trúng thưởng hoặc đơn đổi quà mới, trang quản lý kêu "ting", hiện thông báo góc phải và nhấp nháy tiêu đề tab (tắt/bật ở góc dưới thanh bên: **Âm báo**). Trình duyệt chỉ cho phát tiếng sau khi đã bấm vào trang một lần.
 - **Admin:** cùng trang đó có thống kê chi phí và bảng chỉnh tên ô, loại, giá trị, tỉ lệ. Chi phí trung bình mỗi lượt được tính sẵn.
 - **Mặc định:**
 

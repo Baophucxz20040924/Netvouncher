@@ -87,6 +87,9 @@ export function registerAdminOpsRoutes(app: FastifyInstance, ctx: Ctx): void {
   app.get('/api/admin/redemptions/pending-count', { preHandler: anyStaff }, async () => ({
     count: one<{ n: number }>(db, `SELECT COUNT(*) AS n FROM redemptions WHERE status = 'PENDING'`)!.n,
     spins: one<{ n: number }>(db, `SELECT COUNT(*) AS n FROM wheel_spins WHERE status = 'PENDING'`)!.n,
+    // Mã lớn nhất đang chờ: trang quầy so với lần trước để phát âm báo khi có đơn / lượt trúng mới.
+    lastRedemptionId: one<{ n: number }>(db, `SELECT COALESCE(MAX(id), 0) AS n FROM redemptions WHERE status = 'PENDING'`)!.n,
+    lastSpinId: one<{ n: number }>(db, `SELECT COALESCE(MAX(id), 0) AS n FROM wheel_spins WHERE status = 'PENDING'`)!.n,
   }));
 
   app.post('/api/admin/redemptions/:id/fulfill', { preHandler: anyStaff }, async (req) =>

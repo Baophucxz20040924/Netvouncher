@@ -22,11 +22,13 @@ const itemSchema = z.object({
   stock: z.number().int().min(0).max(100_000).nullable().default(null),
   isActive: z.boolean().default(true),
   sortOrder: z.number().int().min(-10_000).max(10_000).default(0),
+  /** > 0: quà giờ chơi, mỗi phần nạp bao nhiêu đồng vào tài khoản FNet (tự xác nhận qua ghi chú mã DV). */
+  creditVnd: z.number().int().min(0).max(10_000_000).default(0),
 });
 
 const ITEM_ADMIN_SELECT = `
   SELECT i.id, i.name, i.description, i.image_path AS imagePath, i.category, i.price_x100 AS priceX100, i.stock,
-         i.is_active AS isActive, i.sort_order AS sortOrder, i.updated_at AS updatedAt,
+         i.is_active AS isActive, i.sort_order AS sortOrder, i.updated_at AS updatedAt, i.credit_vnd AS creditVnd,
          (SELECT COUNT(*) FROM redemptions r WHERE r.item_id = i.id AND r.status IN ('PENDING','FULFILLED')) AS redeemedCount
   FROM shop_items i`;
 
@@ -58,8 +60,8 @@ export function registerAdminShopRoutes(app: FastifyInstance, ctx: Ctx): void {
     const id = tx(db, () => {
       const newId = run(
         db,
-        `INSERT INTO shop_items(name, description, category, price_x100, stock, is_active, sort_order, created_at, updated_at)
-         VALUES (:name, :description, :category, :price, :stock, :active, :sort, :at, :at)`,
+        `INSERT INTO shop_items(name, description, category, price_x100, stock, is_active, sort_order, created_at, updated_at, credit_vnd)
+         VALUES (:name, :description, :category, :price, :stock, :active, :sort, :at, :at, :credit)`,
         {
           name: b.name,
           description: b.description,
@@ -68,6 +70,7 @@ export function registerAdminShopRoutes(app: FastifyInstance, ctx: Ctx): void {
           stock: b.stock,
           active: b.isActive ? 1 : 0,
           sort: b.sortOrder,
+          credit: b.creditVnd,
           at: nowVN(),
         },
       ).lastInsertRowid;
@@ -85,7 +88,7 @@ export function registerAdminShopRoutes(app: FastifyInstance, ctx: Ctx): void {
       run(
         db,
         `UPDATE shop_items SET name = :name, description = :description, category = :category, price_x100 = :price,
-                stock = :stock, is_active = :active, sort_order = :sort, updated_at = :at WHERE id = :id`,
+                stock = :stock, is_active = :active, sort_order = :sort, credit_vnd = :credit, updated_at = :at WHERE id = :id`,
         {
           name: b.name,
           description: b.description,
@@ -94,6 +97,7 @@ export function registerAdminShopRoutes(app: FastifyInstance, ctx: Ctx): void {
           stock: b.stock,
           active: b.isActive ? 1 : 0,
           sort: b.sortOrder,
+          credit: b.creditVnd,
           at: nowVN(),
           id,
         },

@@ -4,6 +4,7 @@ import { all } from '../db/connection.ts';
 import { badRequest } from '../lib/errors.ts';
 import { addDays, isIsoDate, todayVN } from '../lib/time.ts';
 import { playerActor, requirePlayer, requireStaff, staffActor } from '../modules/auth.ts';
+import { GIFT_ISSUE_ACTIONS } from '../modules/fnet-gifts.ts';
 import { getSettings } from '../modules/settings.ts';
 import { fulfillSpin, listSpins, spinWheel, wheelStats, type SpinStatus } from '../modules/wheel.ts';
 import { idParam, pageQuery, strQuery } from './util.ts';
@@ -44,12 +45,13 @@ export function registerWheelRoutes(app: FastifyInstance, ctx: Ctx): void {
     return wheelStats(db, from, to);
   });
 
-  // Lần tặng tiền trên FNet có ghi chú mã VQ nhưng không khớp (7 ngày gần nhất): quầy kiểm tra và xử lý tay.
-  app.get('/api/admin/wheel/issues', { preHandler: anyStaff }, async () => {
+  // Lần tặng tiền trên FNet có ghi chú mã VQ/DV nhưng cần kiểm tra (7 ngày gần nhất): quầy kiểm tra và xử lý tay.
+  // Trang Vòng quay và trang Đơn đổi quà dùng chung một danh sách.
+  const giftIssues = async () => {
     const rows = all<{ id: number; fnetVoucherId: number; details: string; createdAt: string }>(
       db,
       `SELECT id, target_id AS fnetVoucherId, details, created_at AS createdAt FROM audit_logs
-       WHERE action = 'WHEEL_AUTO_MISMATCH' AND created_at >= :since ORDER BY id DESC LIMIT 20`,
+       WHERE action IN (${GIFT_ISSUE_ACTIONS.map((a) => `'${a}'`).join(',')}) AND created_at >= :since ORDER BY id DESC LIMIT 20`,
       { since: `${addDays(todayVN(), -7)} 00:00:00` },
     );
     return {
@@ -58,7 +60,9 @@ export function registerWheelRoutes(app: FastifyInstance, ctx: Ctx): void {
         return { id: r.id, fnetVoucherId: r.fnetVoucherId, createdAt: r.createdAt, codes: d.codes ?? [], note: d.note ?? '', reason: d.reason ?? '' };
       }),
     };
-  });
+  };
+  app.get('/api/admin/wheel/issues', { preHandler: anyStaff }, giftIssues);
+  app.get('/api/admin/gift-issues', { preHandler: anyStaff }, giftIssues);
 
   app.post('/api/admin/wheel/spins/:id/fulfill', { preHandler: anyStaff }, async (req) => fulfillSpin(db, idParam(req), staffActor(req)));
 }

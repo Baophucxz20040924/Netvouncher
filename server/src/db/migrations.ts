@@ -234,4 +234,32 @@ CREATE INDEX ix_spins_player ON wheel_spins(player_id, id);
   /* 4 — thưởng tiền vòng quay được tự xác nhận khi quầy tặng tiền trên FNet kèm ghi chú mã VQ */ `
 ALTER TABLE wheel_spins ADD COLUMN fnet_voucher_id INTEGER;   -- paymenttb.VoucherId của lần tặng tiền đã xác nhận lượt này
 `,
+  /* 5 — cộng dồn nhiều lần tặng tiền cho một mã VQ: thiếu thì tặng thêm, đủ thì tự chuyển Đã trao */ `
+CREATE TABLE wheel_spin_gifts (
+  id              INTEGER PRIMARY KEY,
+  spin_id         INTEGER NOT NULL REFERENCES wheel_spins(id),
+  fnet_voucher_id INTEGER NOT NULL,              -- paymenttb.VoucherId của lần tặng tiền
+  amount_vnd      INTEGER NOT NULL,
+  created_at      TEXT NOT NULL,
+  UNIQUE (spin_id, fnet_voucher_id)
+);
+CREATE INDEX ix_spin_gifts_spin ON wheel_spin_gifts(spin_id);
+`,
+  /* 6 — quà "giờ chơi" ở khu đổi quà: tự xác nhận khi quầy tặng tiền trên FNet kèm ghi chú mã DV (cộng dồn như vòng quay) */ `
+ALTER TABLE shop_items ADD COLUMN credit_vnd INTEGER NOT NULL DEFAULT 0;    -- > 0: quà là tiền nạp vào tài khoản FNet, mỗi phần bao nhiêu đồng
+ALTER TABLE redemptions ADD COLUMN credit_vnd INTEGER NOT NULL DEFAULT 0;   -- tổng tiền phải tặng của đơn (giá trị mỗi phần × số lượng lúc đặt)
+ALTER TABLE redemptions ADD COLUMN fnet_voucher_id INTEGER;                 -- paymenttb.VoucherId của lần tặng làm đủ tiền
+CREATE TABLE redemption_gifts (
+  id              INTEGER PRIMARY KEY,
+  redemption_id   INTEGER NOT NULL REFERENCES redemptions(id),
+  fnet_voucher_id INTEGER NOT NULL,
+  amount_vnd      INTEGER NOT NULL,
+  created_at      TEXT NOT NULL,
+  UNIQUE (redemption_id, fnet_voucher_id)
+);
+CREATE INDEX ix_redemption_gifts_redemption ON redemption_gifts(redemption_id);
+-- Quà nhóm "Giờ chơi" đặt tên dạng "10k", "20K": điền sẵn số tiền. Đơn đang chờ từ trước vẫn giao tay như cũ.
+UPDATE shop_items SET credit_vnd = CAST(rtrim(trim(name), 'kK') AS INTEGER) * 1000
+ WHERE category = 'Giờ chơi' AND trim(name) GLOB '[0-9]*[kK]' AND rtrim(trim(name), 'kK') NOT GLOB '*[^0-9]*';
+`,
 ];

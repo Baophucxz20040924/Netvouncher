@@ -13,7 +13,7 @@ import { formatVnd } from '../lib/text.ts';
 import { nowVN } from '../lib/time.ts';
 import { applyLedger } from '../modules/ledger.ts';
 import { getSettings } from '../modules/settings.ts';
-import { applyGiftNotes } from '../modules/wheel.ts';
+import { applyGiftNotes } from '../modules/fnet-gifts.ts';
 import type { FnetPayment, FnetSource } from './source.ts';
 
 const BATCH = 500;
@@ -219,8 +219,9 @@ async function pollGifts(ctx: Ctx, source: FnetSource): Promise<void> {
     const r = applyGiftNotes(db, gifts, SYSTEM_ACTOR);
     cursor = String(gifts[gifts.length - 1]!.voucherId);
     tx(db, () => setState(db, 'gift_cursor', cursor));
-    if (r.fulfilled.length) ctx.log.info({ codes: r.fulfilled }, 'FNet: tự xác nhận thưởng vòng quay từ ghi chú tặng tiền');
-    for (const i of r.issues) ctx.log.warn(i, 'FNet: ghi chú tặng tiền có mã VQ nhưng không khớp');
+    if (r.fulfilled.length) ctx.log.info({ codes: r.fulfilled }, 'FNet: tự xác nhận thưởng tiền (VQ/DV) từ ghi chú tặng tiền');
+    for (const p of r.partial) ctx.log.info(p, 'FNet: đã ghi nhận một phần tiền tặng, còn thiếu');
+    for (const i of r.issues) ctx.log.warn(i, 'FNet: ghi chú tặng tiền có mã nhưng cần kiểm tra');
     if (gifts.length < BATCH) break;
   }
 }

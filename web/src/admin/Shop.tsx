@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Badge, Button, Card, ErrorBox, Field, Input, Loading, Modal, PageTitle, Select, Table, td, tdNum, Textarea } from '../components/ui.tsx';
 import { api, ApiError } from '../lib/api.ts';
-import { fmtVoucher, itemIcon, parseVoucherInput } from '../lib/format.ts';
+import { fmtVnd, fmtVoucher, itemIcon, parseVoucherInput } from '../lib/format.ts';
 import { useAction, useApi } from '../lib/hooks.ts';
 import type { AdminShopItem, Settings } from '../lib/types.ts';
 
@@ -35,7 +35,10 @@ export function AdminShop() {
                   <div className="font-medium">{i.name}</div>
                   <div className="max-w-xs truncate text-xs text-slate-500">{i.description}</div>
                 </td>
-                <td className={td}>{i.category}</td>
+                <td className={td}>
+                  {i.category}
+                  {i.creditVnd > 0 && <div className="text-xs text-emerald-700">Nạp {fmtVnd(i.creditVnd)} qua FNet</div>}
+                </td>
                 <td className={`${tdNum} font-semibold`}>{fmtVoucher(i.priceX100)}</td>
                 <td className={tdNum}>{i.stock === null ? '∞' : i.stock === 0 ? <Badge color="red">Hết</Badge> : i.stock}</td>
                 <td className={tdNum}>{i.redeemedCount}</td>
@@ -75,6 +78,7 @@ function ItemDialog({ item, categories, onClose, onSaved }: { item: AdminShopIte
     stock: item?.stock === null || item?.stock === undefined ? '' : String(item.stock),
     sortOrder: String(item?.sortOrder ?? 0),
     isActive: item ? !!item.isActive : true,
+    credit: item?.creditVnd ? String(item.creditVnd) : '',
   });
   const [image, setImage] = useState<File | null>(null);
   const action = useAction();
@@ -84,6 +88,11 @@ function ItemDialog({ item, categories, onClose, onSaved }: { item: AdminShopIte
     const priceX100 = parseVoucherInput(form.price);
     if (priceX100 === null || priceX100 < 10) {
       action.setError(new ApiError(400, 'BAD', 'Giá phải là số voucher hợp lệ, tối thiểu 0,1 (ví dụ 5 hoặc 1,5).'));
+      return;
+    }
+    const creditVnd = form.credit.trim() === '' ? 0 : Number(form.credit.replace(/[.,\s]/g, ''));
+    if (!Number.isInteger(creditVnd) || creditVnd < 0) {
+      action.setError(new ApiError(400, 'BAD', 'Số tiền nạp vào tài khoản phải là số đồng, ví dụ 10000, hoặc để trống.'));
       return;
     }
     if (form.stock !== '' && !/^\d+$/.test(form.stock)) {
@@ -98,6 +107,7 @@ function ItemDialog({ item, categories, onClose, onSaved }: { item: AdminShopIte
       stock: form.stock === '' ? null : Number(form.stock),
       sortOrder: Number(form.sortOrder) || 0,
       isActive: form.isActive,
+      creditVnd,
     };
     const saved = await action.run(async () => {
       const r = await api<AdminShopItem>(item ? `/admin/shop/items/${item.id}` : '/admin/shop/items', { method: item ? 'PUT' : 'POST', body });
@@ -152,6 +162,12 @@ function ItemDialog({ item, categories, onClose, onSaved }: { item: AdminShopIte
           <Input value={form.sortOrder} onChange={(e) => set('sortOrder', e.target.value)} inputMode="numeric" />
         </Field>
       </div>
+      <Field
+        label="Nạp vào tài khoản FNet (đồng)"
+        hint="Chỉ điền cho quà giờ chơi, ví dụ 10000. Có số này thì đơn tự chuyển “Đã giao” khi quầy tặng tiền trên FNet kèm ghi chú mã DV; để trống cho quà phát tại quầy."
+      >
+        <Input value={form.credit} onChange={(e) => set('credit', e.target.value)} inputMode="numeric" placeholder="Để trống nếu không phải giờ chơi" />
+      </Field>
       <Field label="Ảnh (JPG, PNG, WEBP ≤ 2 MB)">
         <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setImage(e.target.files?.[0] ?? null)} className="text-sm" />
       </Field>

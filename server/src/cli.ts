@@ -158,7 +158,9 @@ async function resetData(flags: string[]): Promise<void> {
     tx(db, () => {
       for (const t of [
         'voucher_ledger',
+        'wheel_spin_gifts',
         'wheel_spins',
+        'redemption_gifts',
         'redemptions',
         'import_rows',
         'fnet_day_credits',

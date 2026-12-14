@@ -5,7 +5,8 @@ import { SYSTEM_ACTOR, type Ctx } from '../src/context.ts';
 import { one } from '../src/db/connection.ts';
 import { getState, pollOnce } from '../src/fnet/sync.ts';
 import { DEFAULT_WHEEL_PRIZES, updateSettings } from '../src/modules/settings.ts';
-import { codesInNote, spinWheel } from '../src/modules/wheel.ts';
+import { codesInNote } from '../src/modules/fnet-gifts.ts';
+import { getSpin, spinWheel } from '../src/modules/wheel.ts';
 import { buildTestApp, FakeFnet } from './helpers.ts';
 
 const fnet = new FakeFnet();
@@ -28,7 +29,7 @@ before(async () => {
   fnet.gift(300, 2000, 'VQ-000001', D, '08:00:00'); // tặng tiền cũ trước khi chạy: không xét
   ({ app, ctx } = await buildTestApp({ fnet }));
   await pollOnce(ctx, fnet); // ghi nhớ vị trí
-  fnet.pay(201, D, '10:00:00', 300000);
+  fnet.pay(201, D, '10:00:00', 600000);
   fnet.pay(202, D, '10:01:00', 100000);
   await pollOnce(ctx, fnet);
 });
@@ -45,7 +46,7 @@ describe('Tự xác nhận thưởng tiền vòng quay từ ghi chú "Quản lý
 
   it('lần đọc đầu không xét các lần tặng cũ', () => {
     assert.ok(getState(ctx.db, 'gift_cursor'));
-    assert.equal(audits('WHEEL_AUTO_MISMATCH'), 0);
+    assert.equal(audits('FNET_GIFT_MISMATCH'), 0);
   });
 
   it('tặng đúng người, đúng tiền, ghi chú mã VQ: tự chuyển Đã trao', async () => {
@@ -68,22 +69,101 @@ describe('Tự xác nhận thưởng tiền vòng quay từ ghi chú "Quản lý
     assert.equal(spinRow(b.code).status, 'FULFILLED');
   });
 
-  it('sai tiền: giữ nguyên chờ trao, ghi nhật ký', async () => {
+  const given = (code: string) =>
+    one<{ n: number }>(
+      ctx.db,
+      'SELECT COALESCE(SUM(g.amount_vnd), 0) AS n FROM wheel_spin_gifts g JOIN wheel_spins w ON w.id = g.spin_id WHERE w.code = :code',
+      { code },
+    )!.n;
+  const lastIssue = () =>
+    one<{ details: string }>(ctx.db, `SELECT details FROM audit_logs WHERE action = 'FNET_GIFT_MISMATCH' ORDER BY id DESC LIMIT 1`)!.details;
+
+  it('tặng thiếu: ghi nhận số đã tặng, vẫn chờ trao, không báo lỗi', async () => {
+    only('credit-10k');
+    const s = spinWheel(ctx.db, playerOf(201), SYSTEM_ACTOR);
+    const before = audits('FNET_GIFT_MISMATCH');
+    fnet.gift(201, 3000, s.code);
+    await pollOnce(ctx, fnet);
+    assert.equal(spinRow(s.code).status, 'PENDING');
+    assert.equal(given(s.code), 3000);
+    assert.equal(audits('FNET_GIFT_MISMATCH'), before);
+    assert.equal(audits('WHEEL_GIFT_PARTIAL') >= 1, true);
+  });
+
+  it('tặng thiếu rồi tặng thêm nhiều lần: đủ thì tự chuyển Đã trao', async () => {
     only('credit-10k');
     const s = spinWheel(ctx.db, playerOf(201), SYSTEM_ACTOR);
     fnet.gift(201, 5000, s.code);
     await pollOnce(ctx, fnet);
+    fnet.gift(201, 2000, s.code);
+    await pollOnce(ctx, fnet);
     assert.equal(spinRow(s.code).status, 'PENDING');
-    assert.equal(audits('WHEEL_AUTO_MISMATCH'), 1);
+    assert.equal(given(s.code), 7000);
+    const last = fnet.gift(201, 3000, s.code);
+    await pollOnce(ctx, fnet);
+    assert.equal(spinRow(s.code).status, 'FULFILLED');
+    assert.equal(spinRow(s.code).fnet_voucher_id, last.voucherId); // gắn với lần tặng làm đủ
+    assert.equal(given(s.code), 10000);
   });
 
-  it('tặng nhầm tài khoản khác: giữ nguyên chờ trao', async () => {
+  it('tặng dư một lần: chuyển Đã trao và báo dư bao nhiêu', async () => {
     only('credit-2k');
     const s = spinWheel(ctx.db, playerOf(201), SYSTEM_ACTOR);
+    const before = audits('FNET_GIFT_MISMATCH');
+    fnet.gift(201, 5000, s.code);
+    await pollOnce(ctx, fnet);
+    assert.equal(spinRow(s.code).status, 'FULFILLED');
+    assert.equal(audits('FNET_GIFT_MISMATCH'), before + 1);
+    assert.ok(lastIssue().includes('dư 3.000đ'), lastIssue());
+  });
+
+  it('tặng thiếu rồi tặng thêm quá tay: chuyển Đã trao và báo dư', async () => {
+    only('credit-5k');
+    const s = spinWheel(ctx.db, playerOf(201), SYSTEM_ACTOR);
+    fnet.gift(201, 2000, s.code);
+    fnet.gift(201, 5000, s.code);
+    await pollOnce(ctx, fnet);
+    assert.equal(spinRow(s.code).status, 'FULFILLED');
+    assert.equal(given(s.code), 7000);
+    assert.ok(lastIssue().includes('dư 2.000đ'), lastIssue());
+  });
+
+  it('tặng thêm sau khi đã trao đủ: báo "đã được trao trước đó" và số dư', async () => {
+    only('credit-5k');
+    const s = spinWheel(ctx.db, playerOf(201), SYSTEM_ACTOR);
+    const first = fnet.gift(201, 5000, s.code);
+    await pollOnce(ctx, fnet);
+    const before = audits('FNET_GIFT_MISMATCH');
+    fnet.gift(201, 5000, s.code);
+    await pollOnce(ctx, fnet);
+    assert.equal(spinRow(s.code).status, 'FULFILLED');
+    assert.equal(spinRow(s.code).fnet_voucher_id, first.voucherId); // vẫn gắn với lần tặng làm đủ
+    assert.equal(audits('FNET_GIFT_MISMATCH'), before + 1);
+    assert.ok(lastIssue().includes('đã được trao trước đó'));
+    assert.ok(lastIssue().includes('dư 5.000đ'), lastIssue());
+  });
+
+  it('tặng nhầm tài khoản khác: không cộng vào mã, vẫn chờ trao', async () => {
+    only('credit-2k');
+    const s = spinWheel(ctx.db, playerOf(201), SYSTEM_ACTOR);
+    const before = audits('FNET_GIFT_MISMATCH');
     fnet.gift(202, 2000, s.code);
     await pollOnce(ctx, fnet);
     assert.equal(spinRow(s.code).status, 'PENDING');
-    assert.equal(audits('WHEEL_AUTO_MISMATCH'), 2);
+    assert.equal(given(s.code), 0);
+    assert.equal(audits('FNET_GIFT_MISMATCH'), before + 1);
+    assert.ok(lastIssue().includes('không thuộc tài khoản'));
+  });
+
+  it('một lần tặng cho hai mã sai tổng: không ghi nhận gì, báo để tặng riêng từng mã', async () => {
+    only('credit-2k');
+    const a = spinWheel(ctx.db, playerOf(201), SYSTEM_ACTOR);
+    const b = spinWheel(ctx.db, playerOf(201), SYSTEM_ACTOR);
+    fnet.gift(201, 3000, `${a.code} ${b.code}`);
+    await pollOnce(ctx, fnet);
+    assert.equal(spinRow(a.code).status, 'PENDING');
+    assert.equal(given(a.code) + given(b.code), 0);
+    assert.ok(lastIssue().includes('tặng riêng từng mã'));
   });
 
   it('mã của quà tại quầy (không phải tiền): không tự xác nhận', async () => {
@@ -92,13 +172,22 @@ describe('Tự xác nhận thưởng tiền vòng quay từ ghi chú "Quản lý
     fnet.gift(202, 9000, s.code);
     await pollOnce(ctx, fnet);
     assert.equal(spinRow(s.code).status, 'PENDING');
+    assert.equal(given(s.code), 0);
   });
 
   it('tặng tiền không có mã VQ (ví dụ x2 thứ Hai) thì bỏ qua, không ghi nhật ký', async () => {
-    const before = audits('WHEEL_AUTO_MISMATCH');
+    const before = audits('FNET_GIFT_MISMATCH');
     fnet.gift(202, 20000, 'khuyen mai');
     await pollOnce(ctx, fnet);
-    assert.equal(audits('WHEEL_AUTO_MISMATCH'), before);
+    assert.equal(audits('FNET_GIFT_MISMATCH'), before);
+  });
+
+  it('trang quầy thấy số đã tặng của từng lượt', async () => {
+    only('credit-10k');
+    const s = spinWheel(ctx.db, playerOf(201), SYSTEM_ACTOR);
+    fnet.gift(201, 4000, s.code);
+    await pollOnce(ctx, fnet);
+    assert.equal(getSpin(ctx.db, s.id).givenVnd, 4000);
   });
 });
 
@@ -115,5 +204,13 @@ describe('Trang quầy: danh sách ghi chú không khớp', () => {
     const items = res.json().items as Array<{ codes: string[]; reason: string }>;
     assert.ok(items.length >= 2);
     assert.ok(items.some((i) => i.reason.includes('không thuộc tài khoản')));
+
+    // Quầy thấy UserId FNet của khách, và mã lượt trúng mới nhất để phát âm báo.
+    const spins = await app.inject({ method: 'GET', url: '/api/admin/wheel/spins?status=PENDING', cookies: { nv_staff: admin } });
+    const row = (spins.json().items as Array<{ playerId: number; fnetUserIds: string | null; id: number }>).find((s) => s.playerId === playerOf(201))!;
+    assert.equal(row.fnetUserIds, '201');
+    const count = await app.inject({ method: 'GET', url: '/api/admin/redemptions/pending-count', cookies: { nv_staff: admin } });
+    const maxPending = one<{ n: number }>(ctx.db, `SELECT MAX(id) AS n FROM wheel_spins WHERE status = 'PENDING'`)!.n;
+    assert.equal(count.json().lastSpinId, maxPending);
   });
 });

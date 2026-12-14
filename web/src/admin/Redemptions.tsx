@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { Badge, Button, Card, ErrorBox, Field, Input, Loading, Modal, PageTitle, Pagination, Table, td, tdNum } from '../components/ui.tsx';
+import { Badge, Button, Card, ErrorBox, Field, Input, Loading, Modal, Notice, PageTitle, Pagination, Table, td, tdNum } from '../components/ui.tsx';
 import { api } from '../lib/api.ts';
 import { fmtDateTime, fmtVoucher, REDEMPTION_LABEL } from '../lib/format.ts';
 import { useAction, useApi, useInterval } from '../lib/hooks.ts';
 import type { Paged, Redemption } from '../lib/types.ts';
+import { CopyChip, GiftIssues, GiftProgress, giftInstruction } from './FnetGift.tsx';
 
 const TABS = [
   { key: 'PENDING', label: 'Chờ nhận' },
@@ -24,7 +25,7 @@ export function AdminRedemptions() {
   const [flash, setFlash] = useState('');
   const list = useApi<Paged<Redemption> & { pageSize: number }>(`/admin/redemptions?status=${status}&q=${encodeURIComponent(query)}&page=${page}`);
   const action = useAction();
-  useInterval(() => void list.reload(), status === 'PENDING' ? 30_000 : null);
+  useInterval(() => void list.reload(), status === 'PENDING' ? 10_000 : null);
 
   const fulfill = async (r: Redemption) => {
     const ok = await action.run(() => api<Redemption>(`/admin/redemptions/${r.id}/fulfill`, { method: 'POST' }));
@@ -42,9 +43,19 @@ export function AdminRedemptions() {
 
   return (
     <div>
-      <PageTitle subtitle="Khách đưa mã đơn (DV-xxxxxx) → kiểm tra đúng người → giao quà → bấm “Đã giao”. Danh sách tự làm mới mỗi 30 giây.">
+      <PageTitle subtitle="Khách đưa mã đơn (DV-xxxxxx) → kiểm tra đúng người → giao quà. Danh sách tự làm mới mỗi 10 giây.">
         Đơn đổi quà
       </PageTitle>
+      <div className="mb-4">
+        <Notice tone="warn">
+          <b>Quà giờ chơi:</b> trên FNet dùng <b>“Quản lý tặng tiền”</b> (không dùng “Tiền nạp hội viên”), tặng đúng tài khoản của khách, đúng số tiền, và{' '}
+          <b>gõ mã DV-xxxxxx vào ô ghi chú</b>. Khoảng 30 giây sau đơn tự chuyển “Đã giao”, không có nút bấm tay. Tặng thiếu thì danh sách báo còn thiếu bao nhiêu:
+          tặng thêm phần đó, ghi cùng mã. Quà phát tại quầy (nước, đồ ăn) vẫn bấm “Đã giao” như cũ.
+        </Notice>
+      </div>
+      <div className="mb-4">
+        <GiftIssues prefix="DV" />
+      </div>
       <Card>
         <div className="mb-4 flex flex-wrap items-center gap-2">
           {TABS.map((t) => (
@@ -76,31 +87,61 @@ export function AdminRedemptions() {
             <Table head={['Mã đơn', 'Khách', 'Quà', 'Voucher', 'Đặt lúc', 'Trạng thái', '']}>
               {list.data?.items.map((r) => (
                 <tr key={r.id}>
-                  <td className={`${td} font-mono text-base font-bold`}>{r.code}</td>
+                  <td className={`${td} whitespace-nowrap`}>
+                    <span className="font-mono text-base font-bold">{r.code}</span>
+                    {r.status === 'PENDING' && r.creditVnd > 0 && <CopyChip text={r.code} title="Chép mã để dán vào ô ghi chú khi tặng tiền trên FNet" />}
+                  </td>
                   <td className={td}>
                     <Link to={`/admin/nguoi-choi/${r.playerId}`} className="text-indigo-700 hover:underline">
                       {r.username}
                     </Link>
+                    {r.status === 'PENDING' && r.creditVnd > 0 && <CopyChip text={r.username} title="Chép tên đăng nhập để tìm tài khoản trên FNet" />}
+                    {r.fnetUserIds && <div className="text-xs text-slate-500">FNet UserId: {r.fnetUserIds}</div>}
                   </td>
                   <td className={td}>
                     <b>{r.quantity}</b> × {r.itemName}
+                    {r.creditVnd > 0 && (
+                      <div className="text-sm text-slate-600">
+                        {giftInstruction(r.code, r.creditVnd, r.givenVnd, r.status === 'PENDING')}
+                        {r.status === 'PENDING' && (
+                          <CopyChip
+                            text={String(Math.max(r.creditVnd - r.givenVnd, 0))}
+                            label="Chép số tiền"
+                            title="Chép số tiền (chỉ chữ số) để dán vào ô số tiền trên FNet"
+                          />
+                        )}
+                        <GiftProgress given={r.givenVnd} expected={r.creditVnd} />
+                      </div>
+                    )}
                   </td>
                   <td className={tdNum}>{fmtVoucher(r.totalX100)}</td>
                   <td className={td}>{fmtDateTime(r.createdAt)}</td>
                   <td className={td}>
                     <Badge color={COLOR[r.status]}>{r.status === 'FULFILLED' ? 'Đã giao' : REDEMPTION_LABEL[r.status]}</Badge>
-                    {r.handledByName && <div className="text-xs text-slate-500">{r.handledByName} · {fmtDateTime(r.handledAt)}</div>}
+                    {r.status === 'FULFILLED' && r.fnetVoucherId ? (
+                      <div className="text-xs text-slate-500">
+                        Tự động từ FNet (#{r.fnetVoucherId}) · {fmtDateTime(r.handledAt)}
+                      </div>
+                    ) : (
+                      r.handledByName && <div className="text-xs text-slate-500">{r.handledByName} · {fmtDateTime(r.handledAt)}</div>
+                    )}
                     {r.reason && <div className="text-xs text-slate-500">Lý do: {r.reason}</div>}
                   </td>
                   <td className={`${td} whitespace-nowrap text-right`}>
                     {r.status === 'PENDING' && (
-                      <div className="flex justify-end gap-2">
-                        <Button size="sm" variant="success" disabled={action.busy} onClick={() => fulfill(r)}>
-                          Đã giao
-                        </Button>
-                        <Button size="sm" variant="secondary" disabled={action.busy} onClick={() => setRejecting(r)}>
-                          Từ chối
-                        </Button>
+                      <div className="flex items-center justify-end gap-2">
+                        {r.creditVnd > 0 ? (
+                          <span className="text-xs text-slate-500">Chờ tặng tiền trên FNet</span>
+                        ) : (
+                          <Button size="sm" variant="success" disabled={action.busy} onClick={() => fulfill(r)}>
+                            Đã giao
+                          </Button>
+                        )}
+                        {r.givenVnd === 0 && (
+                          <Button size="sm" variant="secondary" disabled={action.busy} onClick={() => setRejecting(r)}>
+                            Từ chối
+                          </Button>
+                        )}
                       </div>
                     )}
                   </td>

@@ -1,8 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { Loading } from '../components/ui.tsx';
 import { api, AUTH_EVENT } from '../lib/api.ts';
 import { useApi, useInterval } from '../lib/hooks.ts';
+import { playChime, setSoundEnabled, soundEnabled, unlockSound } from '../lib/notify.ts';
 import type { StaffMe } from '../lib/types.ts';
 import { AdminAudit } from './Audit.tsx';
 import { AdminChangePassword } from './ChangePassword.tsx';
@@ -118,11 +119,89 @@ function RequireAdmin() {
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   `flex items-center justify-between rounded-md px-3 py-2 text-sm ${isActive ? 'bg-indigo-600 font-medium text-white' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}`;
 
+interface PendingCount {
+  count: number;
+  spins: number;
+  lastRedemptionId: number;
+  lastSpinId: number;
+}
+
+interface CounterAlert {
+  key: number;
+  text: string;
+  to: string;
+}
+
+/** Theo dõi đơn đổi quà / lượt trúng mới: kêu "ting", hiện thông báo góc màn hình và nhấp nháy tiêu đề tab. */
+function useCounterAlerts(data: PendingCount | undefined) {
+  const seen = useRef<{ r: number; s: number } | null>(null);
+  const [alerts, setAlerts] = useState<CounterAlert[]>([]);
+
+  useEffect(() => {
+    if (!data) return;
+    const prev = seen.current;
+    seen.current = { r: Math.max(prev?.r ?? 0, data.lastRedemptionId), s: Math.max(prev?.s ?? 0, data.lastSpinId) };
+    if (!prev) return; // lần tải đầu: chỉ ghi nhớ, không báo các mục đã có sẵn
+    const added: CounterAlert[] = [];
+    if (data.lastSpinId > prev.s) added.push({ key: Date.now() + 1, text: '🎉 Có khách vừa trúng thưởng vòng quay', to: '/admin/vong-quay' });
+    if (data.lastRedemptionId > prev.r) added.push({ key: Date.now() + 2, text: '🛍️ Có đơn đổi quà mới', to: '/admin/don-doi-qua' });
+    if (!added.length) return;
+    playChime();
+    setAlerts((a) => [...a, ...added].slice(-3));
+  }, [data]);
+
+  // Nhấp nháy tiêu đề tab khi đang có thông báo chưa xem (quầy để tab ở dưới hoặc mở FNet đè lên).
+  useEffect(() => {
+    if (!alerts.length) return;
+    const base = document.title.replace(/^\(!\) /, '');
+    let on = false;
+    const id = setInterval(() => {
+      on = !on;
+      document.title = on ? `(!) ${base}` : base;
+    }, 1000);
+    return () => {
+      clearInterval(id);
+      document.title = base;
+    };
+  }, [alerts.length]);
+
+  // Trình duyệt chỉ cho phát tiếng sau lần bấm đầu tiên vào trang.
+  useEffect(() => {
+    window.addEventListener('pointerdown', unlockSound, { once: true });
+    return () => window.removeEventListener('pointerdown', unlockSound);
+  }, []);
+
+  const dismiss = (key: number) => setAlerts((a) => a.filter((x) => x.key !== key));
+  return { alerts, dismiss };
+}
+
+function SoundToggle() {
+  const [on, setOn] = useState(soundEnabled);
+  return (
+    <button
+      type="button"
+      className="text-slate-300 hover:text-white"
+      title="Phát tiếng khi có đơn đổi quà hoặc khách trúng thưởng vòng quay"
+      onClick={() => {
+        setSoundEnabled(!on);
+        setOn(!on);
+        if (!on) {
+          unlockSound();
+          playChime();
+        }
+      }}
+    >
+      {on ? '🔔 Âm báo: bật' : '🔕 Âm báo: tắt'}
+    </button>
+  );
+}
+
 function AdminLayout() {
   const { me, logout } = useStaff();
   const navigate = useNavigate();
-  const pending = useApi<{ count: number; spins: number }>('/admin/redemptions/pending-count');
-  useInterval(() => void pending.reload(), 30_000);
+  const pending = useApi<PendingCount>('/admin/redemptions/pending-count');
+  useInterval(() => void pending.reload(), 10_000);
+  const { alerts, dismiss } = useCounterAlerts(pending.data);
   const isAdmin = me?.role === 'ADMIN';
 
   return (
@@ -194,11 +273,35 @@ function AdminLayout() {
               Đăng xuất
             </button>
           </div>
+          <div className="mt-2 text-xs">
+            <SoundToggle />
+          </div>
         </div>
       </aside>
       <main className="min-w-0 flex-1 p-6">
         <Outlet />
       </main>
+      {alerts.length > 0 && (
+        <div className="fixed right-4 top-4 z-50 space-y-2">
+          {alerts.map((a) => (
+            <div key={a.key} className="flex items-center gap-3 rounded-lg bg-amber-400 px-4 py-3 font-semibold text-slate-900 shadow-lg">
+              <button
+                type="button"
+                className="hover:underline"
+                onClick={() => {
+                  dismiss(a.key);
+                  navigate(a.to);
+                }}
+              >
+                {a.text} → Xem
+              </button>
+              <button type="button" aria-label="Đóng" className="text-lg leading-none text-slate-700 hover:text-slate-900" onClick={() => dismiss(a.key)}>
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

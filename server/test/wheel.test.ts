@@ -113,6 +113,19 @@ describe('Vòng quay may mắn', () => {
     assert.equal(stats.body.spentX100, 1500);
   });
 
+  it('thưởng tiền không bấm "Đã trao" tay được, chỉ tự xác nhận từ FNet', async () => {
+    const prizes = DEFAULT_WHEEL_PRIZES.map((p) => ({ ...p, weight: p.id === 'credit-5k' ? 1 : 0 }));
+    await call('PUT', '/api/admin/settings', { staff: admin, body: { wheelPrizes: prizes } });
+    await call('POST', `/api/admin/players/${playerId}/adjust`, { staff: admin, body: { deltaX100: 500, note: 'Thêm lượt' } });
+    const spin = await call('POST', '/api/wheel/spin', { player });
+    assert.equal(spin.body.prizeKind, 'CREDIT');
+    const r = await call('POST', `/api/admin/wheel/spins/${spin.body.id}/fulfill`, { staff: admin });
+    assert.equal(r.status, 409);
+    assert.equal(r.body.error.code, 'CREDIT_AUTO_ONLY');
+    const pending = await call('GET', '/api/admin/wheel/spins?status=PENDING', { staff: admin });
+    assert.ok(pending.body.items.some((s: { id: number }) => s.id === spin.body.id));
+  });
+
   it('tắt vòng quay thì khách không quay được', async () => {
     await call('PUT', '/api/admin/settings', { staff: admin, body: { wheelEnabled: false } });
     await call('POST', `/api/admin/players/${playerId}/adjust`, { staff: admin, body: { deltaX100: 500, note: 'Thêm lượt' } });

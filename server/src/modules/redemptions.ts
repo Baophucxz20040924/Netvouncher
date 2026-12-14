@@ -25,12 +25,22 @@ export interface RedemptionView {
   handledAt: string | null;
   handledByName: string | null;
   imagePath: string | null;
+  /** > 0: quà giờ chơi, số tiền quầy phải tặng trên FNet (ghi chú mã DV); tự xác nhận, không bấm tay. */
+  creditVnd: number;
+  /** Tổng tiền đã tặng trên FNet có ghi chú mã đơn này (cộng dồn các lần). */
+  givenVnd: number;
+  fnetVoucherId: number | null;
+  /** UserId trên FNet của khách, ví dụ "71" hoặc "120, 845". */
+  fnetUserIds: string | null;
 }
 
 export const REDEMPTION_SELECT = `
   SELECT r.id, r.code, r.player_id AS playerId, p.username, r.item_id AS itemId, r.item_name AS itemName,
          r.unit_price_x100 AS unitPriceX100, r.quantity, r.total_x100 AS totalX100, r.status, r.reason,
-         r.created_at AS createdAt, r.handled_at AS handledAt, s.display_name AS handledByName, i.image_path AS imagePath
+         r.created_at AS createdAt, r.handled_at AS handledAt, s.display_name AS handledByName, i.image_path AS imagePath,
+         r.credit_vnd AS creditVnd, r.fnet_voucher_id AS fnetVoucherId,
+         COALESCE((SELECT SUM(g.amount_vnd) FROM redemption_gifts g WHERE g.redemption_id = r.id), 0) AS givenVnd,
+         (SELECT GROUP_CONCAT(f.fnet_user_id, ', ') FROM fnet_users f WHERE f.player_id = r.player_id) AS fnetUserIds
   FROM redemptions r
   JOIN players p ON p.id = r.player_id
   JOIN shop_items i ON i.id = r.item_id
@@ -53,9 +63,9 @@ export function createRedemption(db: DB, playerId: number, itemId: number, quant
     });
     if (!player) throw notFound('Không tìm thấy người chơi.');
     if (player.status !== 'ACTIVE') throw forbidden('Tài khoản đang bị khóa.', 'ACCOUNT_LOCKED');
-    const item = one<{ id: number; name: string; price_x100: number; stock: number | null; is_active: number }>(
+    const item = one<{ id: number; name: string; price_x100: number; stock: number | null; is_active: number; credit_vnd: number }>(
       db,
-      'SELECT id, name, price_x100, stock, is_active FROM shop_items WHERE id = :id',
+      'SELECT id, name, price_x100, stock, is_active, credit_vnd FROM shop_items WHERE id = :id',
       { id: itemId },
     );
     if (!item || !item.is_active) throw notFound('Món quà này không còn trong cửa hàng.');
@@ -80,9 +90,9 @@ export function createRedemption(db: DB, playerId: number, itemId: number, quant
     }
     const rid = run(
       db,
-      `INSERT INTO redemptions(player_id, item_id, item_name, unit_price_x100, quantity, total_x100, status, created_at)
-       VALUES (:playerId, :itemId, :name, :price, :qty, :total, 'PENDING', :at)`,
-      { playerId, itemId, name: item.name, price: item.price_x100, qty: quantity, total, at: nowVN() },
+      `INSERT INTO redemptions(player_id, item_id, item_name, unit_price_x100, quantity, total_x100, status, created_at, credit_vnd)
+       VALUES (:playerId, :itemId, :name, :price, :qty, :total, 'PENDING', :at, :credit)`,
+      { playerId, itemId, name: item.name, price: item.price_x100, qty: quantity, total, at: nowVN(), credit: item.credit_vnd * quantity },
     ).lastInsertRowid;
     run(db, 'UPDATE redemptions SET code = :code WHERE id = :id', { code: `DV-${String(rid).padStart(6, '0')}`, id: rid });
     if (item.stock !== null) run(db, 'UPDATE shop_items SET stock = stock - :qty WHERE id = :id', { qty: quantity, id: itemId });
@@ -109,6 +119,13 @@ function refund(db: DB, id: number, status: 'CANCELLED' | 'REJECTED', reason: st
     );
     if (!r || (playerId !== undefined && r.player_id !== playerId)) throw notFound('Không tìm thấy đơn đổi quà.');
     if (r.status !== 'PENDING') throw conflict('Đơn này đã được xử lý trước đó.', 'REDEMPTION_NOT_PENDING');
+    const given = one<{ n: number }>(db, 'SELECT COALESCE(SUM(amount_vnd), 0) AS n FROM redemption_gifts WHERE redemption_id = :id', { id })!.n;
+    if (given > 0) {
+      throw conflict(
+        `Đơn ${r.code} đã được tặng ${given.toLocaleString('vi-VN')}đ trên FNet nên không hủy được. Tặng nốt phần còn thiếu để hoàn tất đơn.`,
+        'REDEMPTION_PARTLY_GIVEN',
+      );
+    }
     run(
       db,
       `UPDATE redemptions SET status = :status, reason = :reason, handled_by = :by, handled_at = :at WHERE id = :id`,
@@ -140,9 +157,13 @@ export function rejectRedemption(db: DB, id: number, reason: string, actor: Acto
 
 export function fulfillRedemption(db: DB, id: number, actor: Actor): RedemptionView {
   tx(db, () => {
-    const r = one<{ status: string; code: string }>(db, 'SELECT status, code FROM redemptions WHERE id = :id', { id });
+    const r = one<{ status: string; code: string; credit_vnd: number }>(db, 'SELECT status, code, credit_vnd FROM redemptions WHERE id = :id', { id });
     if (!r) throw notFound('Không tìm thấy đơn đổi quà.');
     if (r.status !== 'PENDING') throw conflict('Đơn này đã được xử lý trước đó.', 'REDEMPTION_NOT_PENDING');
+    // Quà giờ chơi chỉ xác nhận qua ghi chú "Quản lý tặng tiền" trên FNet, để mọi khoản tặng đều đối chiếu được.
+    if (r.credit_vnd > 0) {
+      throw conflict(`Quà giờ chơi tự xác nhận khi tặng tiền trên FNet có ghi chú ${r.code}, không bấm tay.`, 'CREDIT_AUTO_ONLY');
+    }
     run(db, `UPDATE redemptions SET status = 'FULFILLED', handled_by = :by, handled_at = :at WHERE id = :id`, {
       by: actor.id,
       at: nowVN(),

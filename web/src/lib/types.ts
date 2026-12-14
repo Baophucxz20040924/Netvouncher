@@ -33,6 +33,8 @@ export interface AdminShopItem extends ShopItem {
   sortOrder: number;
   updatedAt: string;
   redeemedCount: number;
+  /** > 0: quà giờ chơi, mỗi phần nạp bao nhiêu đồng vào tài khoản FNet. */
+  creditVnd: number;
 }
 
 export interface Paged<T> {
@@ -73,6 +75,13 @@ export interface Redemption {
   handledAt: string | null;
   handledByName: string | null;
   imagePath: string | null;
+  /** > 0: quà giờ chơi, số tiền quầy phải tặng trên FNet (ghi chú mã DV); tự xác nhận, không bấm tay. */
+  creditVnd: number;
+  /** Tổng tiền đã tặng trên FNet có ghi chú mã đơn này (cộng dồn các lần). */
+  givenVnd: number;
+  fnetVoucherId: number | null;
+  /** UserId trên FNet của khách, ví dụ "71" hoặc "120, 845". */
+  fnetUserIds: string | null;
 }
 
 export interface PlayerSummary {
@@ -226,6 +235,10 @@ export interface WheelSpin {
   handledByName: string | null;
   /** Giao dịch tặng tiền trên FNet đã tự xác nhận lượt này. */
   fnetVoucherId: number | null;
+  /** Tổng tiền đã tặng trên FNet có ghi chú mã này (cộng dồn các lần). */
+  givenVnd: number;
+  /** UserId trên FNet của khách, ví dụ "71" hoặc "120, 845". */
+  fnetUserIds: string | null;
 }
 
 export interface WheelInfo {

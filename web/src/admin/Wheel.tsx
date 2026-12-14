@@ -4,6 +4,7 @@ import { Badge, Button, Card, ErrorBox, Input, Loading, Notice, PageTitle, Pagin
 import { api } from '../lib/api.ts';
 import { fmtDateTime, fmtNumber, fmtVnd, fmtVoucher, parseVoucherInput } from '../lib/format.ts';
 import { useAction, useApi, useInterval } from '../lib/hooks.ts';
+import { CopyChip, GiftIssues, GiftProgress, giftInstruction } from './FnetGift.tsx';
 import type { Paged, Settings, WheelPrize, WheelPrizeKind, WheelSpin, WheelStats } from '../lib/types.ts';
 import { useStaff } from './AdminApp.tsx';
 
@@ -15,43 +16,8 @@ const TABS = [
 
 const KIND_LABEL: Record<WheelPrizeKind, string> = { NONE: 'Không trúng', CREDIT: 'Tiền vào tài khoản', ITEM: 'Quà tại quầy' };
 
-interface GiftIssue {
-  id: number;
-  fnetVoucherId: number;
-  createdAt: string;
-  codes: string[];
-  note: string;
-  reason: string;
-}
-
-/** Lần tặng tiền có ghi chú mã VQ nhưng không khớp, để quầy kiểm tra. */
-function GiftIssues() {
-  const issues = useApi<{ items: GiftIssue[] }>('/admin/wheel/issues');
-  useInterval(() => void issues.reload(), 30_000);
-  const items = issues.data?.items ?? [];
-  if (!items.length) return null;
-  return (
-    <Card title="Ghi chú tặng tiền không khớp (7 ngày gần nhất)">
-      <p className="mb-2 text-sm text-slate-600">
-        Các lượt này vẫn đang chờ trao. Kiểm tra lại trên FNet: tặng sai tài khoản thì trừ lại và tặng đúng người, sai số tiền thì tặng bù; xong bấm “Đã trao” cho
-        lượt đó.
-      </p>
-      <Table head={['Lúc', 'Giao dịch FNet', 'Ghi chú', 'Lý do']}>
-        {items.map((i) => (
-          <tr key={i.id}>
-            <td className={td}>{fmtDateTime(i.createdAt)}</td>
-            <td className={`${td} font-mono`}>#{i.fnetVoucherId}</td>
-            <td className={td}>{i.note}</td>
-            <td className={`${td} text-rose-700`}>{i.reason}</td>
-          </tr>
-        ))}
-      </Table>
-    </Card>
-  );
-}
-
 function howToGive(s: WheelSpin): string {
-  if (s.prizeKind === 'CREDIT') return `Tặng ${fmtVnd(s.prizeValueVnd)} trên FNet, ghi chú ${s.code}`;
+  if (s.prizeKind === 'CREDIT') return giftInstruction(s.code, s.prizeValueVnd, s.givenVnd, s.status === 'PENDING');
   if (s.prizeKind === 'ITEM') return `Đưa 1 ${s.prizeLabel}`;
   return '';
 }
@@ -61,14 +27,15 @@ export function AdminWheel() {
   const isAdmin = me?.role === 'ADMIN';
   return (
     <div className="space-y-5">
-      <PageTitle subtitle="Khách đưa mã lượt quay (VQ-xxxxxx) → kiểm tra đúng người → trao thưởng → bấm “Đã trao”. Danh sách tự làm mới mỗi 30 giây.">
+      <PageTitle subtitle="Khách đưa mã lượt quay (VQ-xxxxxx) → kiểm tra đúng người → trao thưởng. Danh sách tự làm mới mỗi 10 giây; có khách trúng thưởng mới thì máy kêu “ting”.">
         Vòng quay may mắn
       </PageTitle>
       <Notice tone="warn">
         <b>Thưởng tiền:</b> trên FNet dùng <b>“Quản lý tặng tiền”</b> (không dùng “Tiền nạp hội viên”), tặng đúng tài khoản của khách, đúng số tiền, và{' '}
-        <b>gõ mã VQ-xxxxxx vào ô ghi chú</b>. Khoảng 30 giây sau hệ thống tự chuyển sang “Đã trao”, không cần bấm. Quà tại quầy (nước) vẫn bấm “Đã trao” như cũ.
+        <b>gõ mã VQ-xxxxxx vào ô ghi chú</b>. Khoảng 30 giây sau hệ thống tự chuyển sang “Đã trao”; thưởng tiền không có nút bấm tay. Tặng thiếu thì danh sách báo còn
+        thiếu bao nhiêu: tặng thêm phần đó, ghi cùng mã, đủ là tự chuyển. Quà tại quầy (nước) vẫn bấm “Đã trao” như cũ.
       </Notice>
-      <GiftIssues />
+      <GiftIssues prefix="VQ" />
       <SpinQueue />
       {isAdmin && <WheelStatsCard />}
       {isAdmin && <WheelConfig />}
@@ -84,7 +51,7 @@ function SpinQueue() {
   const [flash, setFlash] = useState('');
   const list = useApi<Paged<WheelSpin> & { pageSize: number }>(`/admin/wheel/spins?status=${status}&q=${encodeURIComponent(query)}&page=${page}`);
   const action = useAction();
-  useInterval(() => void list.reload(), status === 'PENDING' ? 30_000 : null);
+  useInterval(() => void list.reload(), status === 'PENDING' ? 10_000 : null);
 
   const fulfill = async (s: WheelSpin) => {
     const ok = await action.run(() => api<WheelSpin>(`/admin/wheel/spins/${s.id}/fulfill`, { method: 'POST' }));
@@ -132,14 +99,29 @@ function SpinQueue() {
           <Table head={['Mã', 'Khách', 'Kết quả', 'Cách trao', 'Voucher', 'Quay lúc', 'Trạng thái', '']}>
             {list.data?.items.map((s) => (
               <tr key={s.id}>
-                <td className={`${td} font-mono text-base font-bold`}>{s.code}</td>
+                <td className={`${td} whitespace-nowrap`}>
+                  <span className="font-mono text-base font-bold">{s.code}</span>
+                  {s.status === 'PENDING' && s.prizeKind === 'CREDIT' && <CopyChip text={s.code} title="Chép mã để dán vào ô ghi chú khi tặng tiền trên FNet" />}
+                </td>
                 <td className={td}>
                   <Link to={`/admin/nguoi-choi/${s.playerId}`} className="text-indigo-700 hover:underline">
                     {s.username}
                   </Link>
+                  {s.status === 'PENDING' && s.prizeKind === 'CREDIT' && <CopyChip text={s.username} title="Chép tên đăng nhập để tìm tài khoản trên FNet" />}
+                  {s.fnetUserIds && <div className="text-xs text-slate-500">FNet UserId: {s.fnetUserIds}</div>}
                 </td>
                 <td className={td}>{s.prizeLabel}</td>
-                <td className={`${td} text-sm text-slate-600`}>{howToGive(s)}</td>
+                <td className={`${td} text-sm text-slate-600`}>
+                  {howToGive(s)}
+                  {s.status === 'PENDING' && s.prizeKind === 'CREDIT' && (
+                    <CopyChip
+                      text={String(Math.max(s.prizeValueVnd - s.givenVnd, 0))}
+                      label="Chép số tiền"
+                      title="Chép số tiền (chỉ chữ số) để dán vào ô số tiền trên FNet"
+                    />
+                  )}
+                  <GiftProgress given={s.givenVnd} expected={s.prizeKind === 'CREDIT' ? s.prizeValueVnd : 0} />
+                </td>
                 <td className={tdNum}>{fmtVoucher(s.costX100)}</td>
                 <td className={td}>{fmtDateTime(s.createdAt)}</td>
                 <td className={td}>
@@ -153,7 +135,8 @@ function SpinQueue() {
                   )}
                 </td>
                 <td className={`${td} whitespace-nowrap text-right`}>
-                  {s.status === 'PENDING' && (
+                  {s.status === 'PENDING' && s.prizeKind === 'CREDIT' && <span className="text-xs text-slate-500">Chờ tặng tiền trên FNet</span>}
+                  {s.status === 'PENDING' && s.prizeKind !== 'CREDIT' && (
                     <Button size="sm" variant="success" disabled={action.busy} onClick={() => fulfill(s)}>
                       Đã trao
                     </Button>
