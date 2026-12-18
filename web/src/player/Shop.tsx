@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../lib/api.ts';
 import { fmtVnd, fmtVoucher, itemIcon } from '../lib/format.ts';
-import { useAction, useApi } from '../lib/hooks.ts';
+import { useAction, useApi, useAutoRefresh } from '../lib/hooks.ts';
 import type { Redemption, ShopItem } from '../lib/types.ts';
 import { usePlayer } from './PlayerApp.tsx';
 import { ItemImage, PButton, PCard, PError, PLoading } from './pui.tsx';
@@ -17,6 +17,7 @@ interface ShopData {
 export function PlayerShop() {
   const { me, refresh } = usePlayer();
   const shop = useApi<ShopData>('/shop/items');
+  useAutoRefresh(() => void shop.reload(), 30_000);
   const [category, setCategory] = useState('');
   const [picked, setPicked] = useState<ShopItem | null>(null);
   const balance = me?.balanceX100 ?? 0;

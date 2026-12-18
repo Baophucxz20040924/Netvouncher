@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { Badge, Button, Card, ErrorBox, Input, Loading, Notice, PageTitle, Pagination, Select, Stat, Table, td, tdNum } from '../components/ui.tsx';
 import { api } from '../lib/api.ts';
 import { fmtDateTime, fmtNumber, fmtVnd, fmtVoucher, parseVoucherInput } from '../lib/format.ts';
-import { useAction, useApi, useInterval } from '../lib/hooks.ts';
+import { useAction, useApi, useAutoRefresh } from '../lib/hooks.ts';
 import { CopyChip, GiftIssues, GiftProgress, giftInstruction } from './FnetGift.tsx';
 import type { Paged, Settings, WheelPrize, WheelPrizeKind, WheelSpin, WheelStats } from '../lib/types.ts';
 import { useStaff } from './AdminApp.tsx';
@@ -51,7 +51,7 @@ function SpinQueue() {
   const [flash, setFlash] = useState('');
   const list = useApi<Paged<WheelSpin> & { pageSize: number }>(`/admin/wheel/spins?status=${status}&q=${encodeURIComponent(query)}&page=${page}`);
   const action = useAction();
-  useInterval(() => void list.reload(), status === 'PENDING' ? 10_000 : null);
+  useAutoRefresh(() => void list.reload(), 10_000);
 
   const fulfill = async (s: WheelSpin) => {
     const ok = await action.run(() => api<WheelSpin>(`/admin/wheel/spins/${s.id}/fulfill`, { method: 'POST' }));

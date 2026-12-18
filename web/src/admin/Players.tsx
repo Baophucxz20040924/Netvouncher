@@ -19,7 +19,7 @@ import {
 } from '../components/ui.tsx';
 import { api, ApiError } from '../lib/api.ts';
 import { fmtDate, fmtDateTime, fmtSignedVoucher, fmtVnd, fmtVoucher, ledgerLabel, parseVoucherInput, REDEMPTION_LABEL } from '../lib/format.ts';
-import { useAction, useApi } from '../lib/hooks.ts';
+import { useAction, useApi, useAutoRefresh } from '../lib/hooks.ts';
 import type { AdminPlayer, LedgerItem, Paged, Redemption } from '../lib/types.ts';
 import { useStaff } from './AdminApp.tsx';
 
@@ -30,9 +30,10 @@ export function AdminPlayers() {
   const [sort, setSort] = useState('username');
   const [page, setPage] = useState(1);
   const [showCreate, setShowCreate] = useState(false);
-  const { data, error, loading } = useApi<Paged<AdminPlayer> & { pageSize: number }>(
+  const { data, error, loading, reload } = useApi<Paged<AdminPlayer> & { pageSize: number }>(
     `/admin/players?q=${encodeURIComponent(query)}&sort=${sort}&page=${page}`,
   );
+  useAutoRefresh(() => void reload(), 30_000);
 
   const search = (e: FormEvent) => {
     e.preventDefault();
@@ -139,6 +140,10 @@ export function AdminPlayerDetail() {
   const detail = useApi<{ player: AdminPlayer; redemptions: Redemption[] }>(`/admin/players/${id}`);
   const [page, setPage] = useState(1);
   const ledger = useApi<Paged<LedgerItem> & { pageSize: number }>(`/admin/players/${id}/ledger?page=${page}`);
+  useAutoRefresh(() => {
+    void detail.reload();
+    void ledger.reload();
+  }, 15_000);
   const action = useAction();
   const [message, setMessage] = useState('');
   const [showAdjust, setShowAdjust] = useState(false);

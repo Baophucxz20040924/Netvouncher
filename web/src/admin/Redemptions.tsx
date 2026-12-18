@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { Badge, Button, Card, ErrorBox, Field, Input, Loading, Modal, Notice, PageTitle, Pagination, Table, td, tdNum } from '../components/ui.tsx';
 import { api } from '../lib/api.ts';
 import { fmtDateTime, fmtVoucher, REDEMPTION_LABEL } from '../lib/format.ts';
-import { useAction, useApi, useInterval } from '../lib/hooks.ts';
+import { useAction, useApi, useAutoRefresh } from '../lib/hooks.ts';
 import type { Paged, Redemption } from '../lib/types.ts';
 import { CopyChip, GiftIssues, GiftProgress, giftInstruction } from './FnetGift.tsx';
 
@@ -25,7 +25,7 @@ export function AdminRedemptions() {
   const [flash, setFlash] = useState('');
   const list = useApi<Paged<Redemption> & { pageSize: number }>(`/admin/redemptions?status=${status}&q=${encodeURIComponent(query)}&page=${page}`);
   const action = useAction();
-  useInterval(() => void list.reload(), status === 'PENDING' ? 10_000 : null);
+  useAutoRefresh(() => void list.reload(), 10_000);
 
   const fulfill = async (r: Redemption) => {
     const ok = await action.run(() => api<Redemption>(`/admin/redemptions/${r.id}/fulfill`, { method: 'POST' }));

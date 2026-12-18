@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { api } from '../lib/api.ts';
 import { fmtDateTime, fmtVoucher } from '../lib/format.ts';
-import { useAction, useApi } from '../lib/hooks.ts';
+import { useAction, useApi, useAutoRefresh } from '../lib/hooks.ts';
 import type { WheelInfo, WheelPrizeKind, WheelSpin } from '../lib/types.ts';
 import { usePlayer } from './PlayerApp.tsx';
 import { PButton, PCard, PError, PLoading } from './pui.tsx';
@@ -36,6 +36,9 @@ export function PlayerWheel() {
   const [spinning, setSpinning] = useState(false);
   const [result, setResult] = useState<WheelSpin | null>(null);
   const pendingResult = useRef<WheelSpin | null>(null);
+  useAutoRefresh(() => {
+    if (!spinning) void info.reload();
+  }, 30_000);
 
   if (info.loading && !info.data) return <PLoading />;
   if (!info.data) return <PError error={info.error} />;

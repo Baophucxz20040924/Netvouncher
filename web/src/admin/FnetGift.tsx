@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Card, Table, td } from '../components/ui.tsx';
 import { fmtDateTime, fmtVnd } from '../lib/format.ts';
-import { useApi, useInterval } from '../lib/hooks.ts';
+import { useApi, useAutoRefresh } from '../lib/hooks.ts';
 import { copyText } from '../lib/notify.ts';
 
 /** Phần dùng chung cho quà tiền (thưởng vòng quay mã VQ, đơn giờ chơi mã DV) mà quầy tặng trên FNet. */
@@ -18,7 +18,7 @@ interface GiftIssue {
 /** Lần tặng tiền có ghi chú mã VQ/DV nhưng cần quầy kiểm tra. prefix: chỉ hiện các mã VQ hoặc DV. */
 export function GiftIssues({ prefix }: { prefix?: 'VQ' | 'DV' }) {
   const issues = useApi<{ items: GiftIssue[] }>('/admin/gift-issues');
-  useInterval(() => void issues.reload(), 30_000);
+  useAutoRefresh(() => void issues.reload(), 30_000);
   const items = (issues.data?.items ?? []).filter((i) => !prefix || i.codes.some((c) => c.startsWith(`${prefix}-`)));
   if (!items.length) return null;
   return (

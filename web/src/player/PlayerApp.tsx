@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import { Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { api, AUTH_EVENT } from '../lib/api.ts';
 import { fmtVoucher } from '../lib/format.ts';
+import { useAutoRefresh } from '../lib/hooks.ts';
 import type { PlayerMe } from '../lib/types.ts';
 import { PlayerChangePassword } from './ChangePassword.tsx';
 import { PlayerHistory } from './History.tsx';
@@ -51,6 +52,13 @@ export function PlayerApp() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // Số dư tự cập nhật sau khi nạp tiền (FNet đọc mỗi 30 giây). Lỗi mạng thoáng qua thì bỏ qua,
+  // không đăng xuất; hết phiên thì AUTH_EVENT bên dưới tự xử lý.
+  useAutoRefresh(() => {
+    if (!me) return;
+    api<PlayerMe>('/me').then(setMe, () => {});
+  }, 15_000);
 
   useEffect(() => {
     const onAuth = (e: Event) => {

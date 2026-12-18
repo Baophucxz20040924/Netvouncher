@@ -1,11 +1,12 @@
 import { Link } from 'react-router';
 import { fmtDate, fmtVnd, fmtVoucher, itemIcon } from '../lib/format.ts';
-import { useApi } from '../lib/hooks.ts';
+import { useApi, useAutoRefresh } from '../lib/hooks.ts';
 import type { PlayerSummary } from '../lib/types.ts';
 import { ItemImage, PCard, PError, PLoading, ProgressBar } from './pui.tsx';
 
 export function PlayerHome() {
-  const { data: s, error, loading } = useApi<PlayerSummary>('/me/summary');
+  const { data: s, error, loading, reload } = useApi<PlayerSummary>('/me/summary');
+  useAutoRefresh(() => void reload(), 15_000);
   if (loading && !s) return <PLoading />;
   if (!s) return <PError error={error} />;
   const goal = s.next[0];

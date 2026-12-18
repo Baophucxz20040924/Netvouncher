@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { Card, ErrorBox, Loading, Notice, PageTitle, Stat, Table, td, tdNum } from '../components/ui.tsx';
 import { fmtDate, fmtDateTime, fmtNumber, fmtVnd, fmtVoucher } from '../lib/format.ts';
-import { useApi } from '../lib/hooks.ts';
+import { useApi, useAutoRefresh } from '../lib/hooks.ts';
 import type { DailyRow } from '../lib/types.ts';
 
 interface Overview {
@@ -29,7 +29,8 @@ function DayStats({ title, d }: { title: string; d: DailyRow }) {
 }
 
 export function AdminOverview() {
-  const { data, error, loading } = useApi<Overview>('/admin/reports/overview');
+  const { data, error, loading, reload } = useApi<Overview>('/admin/reports/overview');
+  useAutoRefresh(() => void reload(), 30_000);
   if (loading && !data) return <Loading />;
   if (!data) return <ErrorBox error={error} />;
   const active = data.last30.filter((d) => d.vouchersX100 || d.redemptions);

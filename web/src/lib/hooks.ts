@@ -68,6 +68,32 @@ export function useInterval(fn: () => void, ms: number | null) {
   }, [ms]);
 }
 
+/**
+ * Tự làm mới dữ liệu (không cần F5): gọi fn mỗi ms khi tab đang hiện,
+ * và gọi ngay khi quay lại tab/cửa sổ. ms = null thì tắt.
+ */
+export function useAutoRefresh(fn: () => void, ms: number | null) {
+  const ref = useRef(fn);
+  ref.current = fn;
+  useEffect(() => {
+    if (ms === null) return;
+    const tick = () => {
+      if (document.visibilityState === 'visible') ref.current();
+    };
+    const id = setInterval(tick, ms);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') ref.current();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [ms]);
+}
+
 export function isApiError(e: unknown, code?: string): e is ApiError {
   return e instanceof ApiError && (code === undefined || e.code === code);
 }

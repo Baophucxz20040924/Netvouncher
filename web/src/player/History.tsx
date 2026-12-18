@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { fmtDate, fmtDateTime, fmtSignedVoucher, fmtVnd, fmtVoucher, ledgerLabel } from '../lib/format.ts';
-import { useApi } from '../lib/hooks.ts';
+import { useApi, useAutoRefresh } from '../lib/hooks.ts';
 import type { LedgerItem, Paged } from '../lib/types.ts';
 import { PButton, PCard, PError, PLoading } from './pui.tsx';
 
 export function PlayerHistory() {
   const [page, setPage] = useState(1);
-  const { data, error, loading } = useApi<Paged<LedgerItem> & { pageSize: number }>(`/me/ledger?page=${page}`);
+  const { data, error, loading, reload } = useApi<Paged<LedgerItem> & { pageSize: number }>(`/me/ledger?page=${page}`);
+  useAutoRefresh(() => void reload(), 30_000);
   if (loading && !data) return <PLoading />;
   if (!data) return <PError error={error} />;
   const pages = Math.max(1, Math.ceil(data.total / data.pageSize));

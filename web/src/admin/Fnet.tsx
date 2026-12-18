@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { Badge, Button, Card, ErrorBox, Notice, PageTitle, Stat, Table, td, tdNum } from '../components/ui.tsx';
 import { api } from '../lib/api.ts';
 import { fmtDate, fmtDateTime, fmtVnd, fmtVoucher } from '../lib/format.ts';
-import { useAction, useApi } from '../lib/hooks.ts';
+import { useAction, useApi, useAutoRefresh } from '../lib/hooks.ts';
 import type { FnetNamesResult, FnetStatus, FnetUnconfirmed } from '../lib/types.ts';
 
 /** Trang "Import" khi đang đọc trực tiếp FNet: voucher cộng tự động, file Excel chỉ để nhận tên hội viên. */
@@ -180,5 +180,7 @@ function NamesResult({ r }: { r: FnetNamesResult }) {
 
 /** Dùng trong trang Import: có FNet thì hiện bảng điều khiển FNet thay cho import cộng voucher. */
 export function useFnetStatus() {
-  return useApi<FnetStatus>('/admin/fnet/status');
+  const s = useApi<FnetStatus>('/admin/fnet/status');
+  useAutoRefresh(() => void s.reload(), 15_000);
+  return s;
 }

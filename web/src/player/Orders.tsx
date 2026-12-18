@@ -1,6 +1,6 @@
 import { api } from '../lib/api.ts';
 import { fmtDateTime, fmtVoucher, itemIcon, REDEMPTION_LABEL } from '../lib/format.ts';
-import { useAction, useApi } from '../lib/hooks.ts';
+import { useAction, useApi, useAutoRefresh } from '../lib/hooks.ts';
 import type { Paged, Redemption } from '../lib/types.ts';
 import { usePlayer } from './PlayerApp.tsx';
 import { ItemImage, PButton, PCard, PError, PLoading } from './pui.tsx';
@@ -15,6 +15,7 @@ const STATUS_STYLE: Record<string, string> = {
 export function PlayerOrders() {
   const { refresh } = usePlayer();
   const { data, error, loading, reload } = useApi<Paged<Redemption>>('/me/redemptions');
+  useAutoRefresh(() => void reload(), 15_000);
   const action = useAction();
 
   const cancel = async (r: Redemption) => {
